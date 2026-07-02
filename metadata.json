@@ -1,0 +1,8 @@
+{
+  "name": "Apex Auto-Cycle Bot",
+  "description": "A powerful high-performance automation bot featuring 24-hour auto-restart cycles, 40% profit compounding thresholds, and an advanced VIP multi-market spectrometer with secure M-Pesa paywall integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

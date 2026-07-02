@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 1. Default-deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper Functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true || 
+        request.auth.token.email != null || 
+        request.auth.token.firebase.sign_in_provider == 'google.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Entity Validation Blueprints ---
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'email'])
+        && data.keys().size() >= 2
+        && data.uid is string && data.uid.size() <= 128
+        && data.email is string && data.email.size() <= 256
+        && (!data.keys().contains('theme') || (data.theme is string && (data.theme == 'dark' || data.theme == 'light' || data.theme == 'batman')))
+        && (!data.keys().contains('hftSpeedMs') || (data.hftSpeedMs is int && data.hftSpeedMs >= 50 && data.hftSpeedMs <= 5000))
+        && (!data.keys().contains('requireStartConfirm') || data.requireStartConfirm is bool)
+        && (!data.keys().contains('startingBalance') || ((data.startingBalance is int || data.startingBalance is float) && data.startingBalance >= 0))
+        && (!data.keys().contains('isPremium') || data.isPremium is bool)
+        && (!data.keys().contains('licenseKey') || (data.licenseKey is string && data.licenseKey.size() <= 128))
+        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+    }
+
+    function isValidRiskPreset(data) {
+      return data.keys().hasAll(['id', 'name', 'stakeSizing', 'riskSizingPolicy', 'dailyMaxDrawdownUSD', 'circuitBreakerStopLossUSD', 'sessionTargetGoalUSD', 'aiRiskGrowthEnabled', 'aiSizingAggressiveLevel'])
+        && data.keys().size() >= 9
+        && data.id is string && data.id.size() <= 128
+        && data.name is string && data.name.size() <= 64
+        && (data.stakeSizing is int || data.stakeSizing is float) && data.stakeSizing >= 0.1 && data.stakeSizing <= 10000.0
+        && data.riskSizingPolicy is string && data.riskSizingPolicy.size() <= 64
+        && (data.dailyMaxDrawdownUSD is int || data.dailyMaxDrawdownUSD is float) && data.dailyMaxDrawdownUSD >= 0.0
+        && (data.circuitBreakerStopLossUSD is int || data.circuitBreakerStopLossUSD is float) && data.circuitBreakerStopLossUSD >= 0.0
+        && (data.sessionTargetGoalUSD is int || data.sessionTargetGoalUSD is float) && data.sessionTargetGoalUSD >= 0.0
+        && data.aiRiskGrowthEnabled is bool
+        && data.aiSizingAggressiveLevel is string && (data.aiSizingAggressiveLevel == 'conservative' || data.aiSizingAggressiveLevel == 'balanced' || data.aiSizingAggressiveLevel == 'growth')
+        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+    }
+
+    function isValidTradeJournal(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'cycle', 'result', 'stake', 'payout', 'ticksSurvived', 'profit', 'status'])
+        && data.keys().size() >= 9
+        && data.id is string && data.id.size() <= 128
+        && data.timestamp is string && data.timestamp.size() <= 32
+        && data.cycle is int
+        && data.result is string && (data.result == 'GAIN' || data.result == 'CRASH')
+        && (data.stake is int || data.stake is float)
+        && (data.payout is int || data.payout is float)
+        && data.ticksSurvived is int
+        && (data.profit is int || data.profit is float)
+        && data.status is string && data.status.size() <= 256
+        && (!data.keys().contains('createdAt') || data.createdAt == request.time);
+    }
+
+    function isValidLogEntry(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'text', 'isCurrentSession'])
+        && data.keys().size() >= 4
+        && data.id is string && data.id.size() <= 128
+        && (data.timestamp is int || data.timestamp is float)
+        && data.text is string && data.text.size() <= 10000
+        && data.isCurrentSession is bool;
+    }
+
+    // Note: Do not use incoming() or request.resource during deletes
+    function isValidDailyProfit(data) {
+      return data.keys().hasAll(['date', 'profit'])
+        && data.keys().size() >= 2
+        && data.date is string && data.date.size() <= 32
+        && (data.profit is int || data.profit is float)
+        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+    }
+
+    function isValidSystemSnapshot(data) {
+      return data.keys().hasAll(['id', 'timestamp', 'balance', 'accountMode', 'dailyProfit', 'completedCycles', 'currentStake', 'activeStrategy', 'winRate'])
+        && data.keys().size() >= 9
+        && data.id is string && data.id.size() <= 128
+        && data.timestamp is string && data.timestamp.size() <= 32
+        && (data.balance is int || data.balance is float)
+        && data.accountMode is string && (data.accountMode == 'demo' || data.accountMode == 'real')
+        && (data.dailyProfit is int || data.dailyProfit is float)
+        && data.completedCycles is int
+        && (data.currentStake is int || data.currentStake is float)
+        && data.activeStrategy is string && data.activeStrategy.size() <= 128
+        && (data.winRate is int || data.winRate is float)
+        && (!data.keys().contains('createdAt') || data.createdAt == request.time);
+    }
+
+    // Match Rules for Collections
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow create: if isOwner(userId) && isVerifiedUser() && isValidUserProfile(incoming());
+      allow update: if isOwner(userId) && isVerifiedUser() && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email;
+      allow delete: if false; // Users profiles are persistent
+
+      match /riskPresets/{presetId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerifiedUser() && isValidId(presetId) && isValidRiskPreset(incoming());
+        allow update: if isOwner(userId) && isVerifiedUser() && isValidId(presetId) && isValidRiskPreset(incoming())
+          && incoming().id == existing().id;
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(presetId);
+      }
+
+      match /tradeJournals/{journalId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerifiedUser() && isValidId(journalId) && isValidTradeJournal(incoming());
+        allow update: if isOwner(userId) && isVerifiedUser() && isValidId(journalId) && isValidTradeJournal(incoming())
+          && incoming().id == existing().id;
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(journalId);
+      }
+
+      match /logs/{logId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerifiedUser() && isValidId(logId) && isValidLogEntry(incoming());
+        allow update: if false; // Logs are write-once/read-only
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(logId);
+      }
+
+      match /dailyProfitHistory/{historyId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerifiedUser() && isValidId(historyId) && isValidDailyProfit(incoming());
+        allow update: if isOwner(userId) && isVerifiedUser() && isValidId(historyId) && isValidDailyProfit(incoming());
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(historyId);
+      }
+
+      match /systemSnapshots/{snapshotId} {
+        allow get: if isOwner(userId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isVerifiedUser() && isValidId(snapshotId) && isValidSystemSnapshot(incoming());
+        allow update: if isOwner(userId) && isVerifiedUser() && isValidId(snapshotId) && isValidSystemSnapshot(incoming());
+        allow delete: if isOwner(userId) && isVerifiedUser() && isValidId(snapshotId);
+      }
+    }
+  }
+}

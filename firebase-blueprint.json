@@ -1,0 +1,122 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with configuration settings",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "theme": { "type": "string", "enum": ["dark", "light", "batman"] },
+        "hftSpeedMs": { "type": "integer" },
+        "requireStartConfirm": { "type": "boolean" },
+        "startingBalance": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email"]
+    },
+    "RiskPreset": {
+      "title": "RiskPreset",
+      "description": "Risk presets for bot stake and stop loss",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "stakeSizing": { "type": "number" },
+        "riskSizingPolicy": { "type": "string" },
+        "dailyMaxDrawdownUSD": { "type": "number" },
+        "circuitBreakerStopLossUSD": { "type": "number" },
+        "sessionTargetGoalUSD": { "type": "number" },
+        "aiRiskGrowthEnabled": { "type": "boolean" },
+        "aiSizingAggressiveLevel": { "type": "string", "enum": ["conservative", "balanced", "growth"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "stakeSizing", "riskSizingPolicy", "dailyMaxDrawdownUSD", "circuitBreakerStopLossUSD", "sessionTargetGoalUSD", "aiRiskGrowthEnabled", "aiSizingAggressiveLevel"]
+    },
+    "TradeJournal": {
+      "title": "TradeJournal",
+      "description": "Historical record of trade outcomes",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "cycle": { "type": "integer" },
+        "result": { "type": "string", "enum": ["GAIN", "CRASH"] },
+        "stake": { "type": "number" },
+        "payout": { "type": "number" },
+        "ticksSurvived": { "type": "integer" },
+        "profit": { "type": "number" },
+        "status": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timestamp", "cycle", "result", "stake", "payout", "ticksSurvived", "profit", "status"]
+    },
+    "LogEntry": {
+      "title": "LogEntry",
+      "description": "A terminal log message entry",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "integer" },
+        "text": { "type": "string" },
+        "isCurrentSession": { "type": "boolean" }
+      },
+      "required": ["id", "timestamp", "text", "isCurrentSession"]
+    },
+    "DailyProfit": {
+      "title": "DailyProfit",
+      "description": "Historic daily profit tracking entries",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string" },
+        "profit": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "profit"]
+    },
+    "SystemSnapshot": {
+      "title": "SystemSnapshot",
+      "description": "Captured metrics for system-wide performance trends over time",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "timestamp": { "type": "string" },
+        "balance": { "type": "number" },
+        "accountMode": { "type": "string" },
+        "dailyProfit": { "type": "number" },
+        "completedCycles": { "type": "integer" },
+        "currentStake": { "type": "number" },
+        "activeStrategy": { "type": "string" },
+        "winRate": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "timestamp", "balance", "accountMode", "dailyProfit", "completedCycles", "currentStake", "activeStrategy", "winRate"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User preferences and base config"
+    },
+    "users/{userId}/riskPresets/{presetId}": {
+      "schema": "RiskPreset",
+      "description": "Risk presets configured by user"
+    },
+    "users/{userId}/tradeJournals/{journalId}": {
+      "schema": "TradeJournal",
+      "description": "History of trades executed by this user"
+    },
+    "users/{userId}/logs/{logId}": {
+      "schema": "LogEntry",
+      "description": "System terminal log history for auditing"
+    },
+    "users/{userId}/dailyProfitHistory/{historyId}": {
+      "schema": "DailyProfit",
+      "description": "Daily cumulative profit tracking"
+    },
+    "users/{userId}/systemSnapshots/{snapshotId}": {
+      "schema": "SystemSnapshot",
+      "description": "Periodic snapshot of key performance and system metrics"
+    }
+  }
+}
