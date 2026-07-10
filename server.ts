@@ -1,4 +1,5 @@
 import express from 'express';
+import { GoogleGenAI } from '@google/genai';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -60,9 +61,23 @@ async function startServer() {
       isBacktest INTEGER DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS chart_analyses (
+      id TEXT PRIMARY KEY,
+      timestamp INTEGER NOT NULL,
+      imageUrl TEXT,
+      pattern TEXT NOT NULL,
+      entryPoints TEXT NOT NULL,
+      exitPoints TEXT NOT NULL,
+      timeFrame TEXT NOT NULL,
+      sentiment TEXT NOT NULL,
+      confidence TEXT NOT NULL,
+      reasoning TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_ticks_symbol_timestamp ON ticks(symbol, timestamp);
     CREATE INDEX IF NOT EXISTS idx_trades_strategy ON trades(strategyId);
     CREATE INDEX IF NOT EXISTS idx_sessions_strategy ON sessions(strategyId);
+    CREATE INDEX IF NOT EXISTS idx_chart_analyses_timestamp ON chart_analyses(timestamp);
   `);
 
   // --- API ROUTES ---
@@ -452,6 +467,190 @@ async function startServer() {
         trades: backtestTrades.slice(-100) // Return last 100 trades
       });
 
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Analyze Chart Screenshot using Gemini AI
+  app.post('/api/gemini/analyze-chart', async (req, res) => {
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        return res.status(400).json({
+          error: 'GEMINI_API_KEY_MISSING',
+          message: 'Gemini API key is not configured. Please add your GEMINI_API_KEY in the Settings > Secrets menu.'
+        });
+      }
+
+      const { imageBase64, mimeType = 'image/png' } = req.body;
+      if (!imageBase64) {
+        return res.status(400).json({ error: 'Missing imageBase64 parameter' });
+      }
+
+      // Strip standard base64 data URL prefix if present
+      let cleanBase64 = imageBase64;
+      if (imageBase64.includes(';base64,')) {
+        cleanBase64 = imageBase64.split(';base64,').pop() || '';
+      }
+
+      // Lazy initialization of Gemini client
+      const ai = new GoogleGenAI({
+        apiKey: apiKey,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          }
+        }
+      });
+
+      const imagePart = {
+        inlineData: {
+          mimeType: mimeType,
+          data: cleanBase64,
+        },
+      };
+
+      const textPart = {
+        text: `You are an expert technical financial analyst. Analyze this chart image or screenshot of a trading pair/index.
+Identify and provide:
+1. The chart pattern or current market context (e.g., support/resistance, trends, moving averages, candlesticks).
+2. Suggested Entry Points (provide 1-2 specific entry prices or zones).
+3. Suggested Exit Points (provide Take Profit levels and Stop Loss levels).
+4. Suggested Time Frame (e.g. 5m, 15m, 1h, 4h, 1d) that would be best for this setup, with a brief explanation.
+5. Overall Sentiment (Bullish, Bearish, or Neutral).
+6. Your Confidence score (High, Medium, or Low).
+
+Return your response as a valid, pure JSON object with no markdown block wrapping. The JSON must exactly follow this schema:
+{
+  "pattern": "Description of the visual chart pattern or price movement",
+  "entryPoints": ["Entry Point 1", "Entry Point 2"],
+  "exitPoints": {
+    "takeProfit": ["Take Profit Level 1", "Take Profit Level 2"],
+    "stopLoss": ["Stop Loss Level"]
+  },
+  "timeFrame": "Suggested timeframe with brief reasoning",
+  "sentiment": "Bullish | Bearish | Neutral",
+  "confidence": "High | Medium | Low",
+  "reasoning": "A concise expert analysis explaining why these entry, exit, and timeframe recommendations are given."
+}`
+      };
+
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: { parts: [imagePart, textPart] },
+        config: {
+          responseMimeType: "application/json",
+        }
+      });
+
+      if (!response.text) {
+        throw new Error('Gemini returned an empty response.');
+      }
+
+      // Parse JSON from Gemini response
+      let parsedAnalysis;
+      try {
+        parsedAnalysis = JSON.parse(response.text);
+      } catch (jsonErr) {
+        console.error('Failed to parse Gemini JSON output, falling back. Raw response:', response.text);
+        parsedAnalysis = {
+          pattern: 'Unknown Pattern',
+          entryPoints: ['See reasoning'],
+          exitPoints: { takeProfit: ['See reasoning'], stopLoss: ['See reasoning'] },
+          timeFrame: 'Unknown',
+          sentiment: 'Neutral',
+          confidence: 'Low',
+          reasoning: response.text
+        };
+      }
+
+      // Save to SQLite
+      const id = `analysis-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+      const timestamp = Date.now();
+      
+      const fullImageUrl = imageBase64.startsWith('data:') 
+        ? imageBase64 
+        : `data:${mimeType};base64,${cleanBase64}`;
+
+      db.prepare(`
+        INSERT INTO chart_analyses (id, timestamp, imageUrl, pattern, entryPoints, exitPoints, timeFrame, sentiment, confidence, reasoning)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(
+        id,
+        timestamp,
+        fullImageUrl.length < 2000000 ? fullImageUrl : 'data:image/png;base64,',
+        parsedAnalysis.pattern,
+        JSON.stringify(parsedAnalysis.entryPoints),
+        JSON.stringify(parsedAnalysis.exitPoints),
+        parsedAnalysis.timeFrame,
+        parsedAnalysis.sentiment,
+        parsedAnalysis.confidence,
+        parsedAnalysis.reasoning
+      );
+
+      res.json({
+        id,
+        timestamp,
+        imageUrl: fullImageUrl.length < 2000000 ? fullImageUrl : undefined,
+        ...parsedAnalysis
+      });
+
+    } catch (error: any) {
+      console.error('Error in analyze-chart route:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Get Chart Analyses History
+  app.get('/api/database/analyses', (req, res) => {
+    try {
+      const { limit = 20 } = req.query;
+      const analyses = db.prepare('SELECT * FROM chart_analyses ORDER BY timestamp DESC LIMIT ?')
+        .all(Number(limit)) as any[];
+      
+      const parsedAnalyses = analyses.map(row => {
+        try {
+          return {
+            id: row.id,
+            timestamp: row.timestamp,
+            imageUrl: row.imageUrl,
+            pattern: row.pattern,
+            entryPoints: JSON.parse(row.entryPoints),
+            exitPoints: JSON.parse(row.exitPoints),
+            timeFrame: row.timeFrame,
+            sentiment: row.sentiment,
+            confidence: row.confidence,
+            reasoning: row.reasoning
+          };
+        } catch (err) {
+          return {
+            id: row.id,
+            timestamp: row.timestamp,
+            imageUrl: row.imageUrl,
+            pattern: row.pattern,
+            entryPoints: [],
+            exitPoints: { takeProfit: [], stopLoss: [] },
+            timeFrame: row.timeFrame,
+            sentiment: row.sentiment,
+            confidence: row.confidence,
+            reasoning: row.reasoning
+          };
+        }
+      });
+      
+      res.json(parsedAnalyses);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // Delete Chart Analysis History Item
+  app.delete('/api/database/analyses/:id', (req, res) => {
+    try {
+      const { id } = req.params;
+      db.prepare('DELETE FROM chart_analyses WHERE id = ?').run(id);
+      res.json({ success: true });
     } catch (error: any) {
       res.status(500).json({ error: error.message });
     }

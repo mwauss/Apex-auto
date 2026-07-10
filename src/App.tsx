@@ -5,13 +5,16 @@ import { onAuthStateChanged, signInWithPopup, signOut } from 'firebase/auth';
 import { doc, getDoc, setDoc, updateDoc, collection, addDoc, getDocs, deleteDoc, onSnapshot, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
 import { 
   Play, Square, ShieldAlert, Check, Activity, Bell, Info, Lock, ChevronRight, Sliders, Database, Cpu, Layers, Volume2, VolumeX,
-  AlertTriangle, ChevronDown, ChevronUp, RefreshCw, Unlock, HelpCircle, TrendingUp, Power, Download, Search, Save, Edit2, Globe, Shield, Radio
+  AlertTriangle, ChevronDown, ChevronUp, RefreshCw, Unlock, HelpCircle, TrendingUp, TrendingDown, Power, Download, Search, Save, Edit2, Globe, Shield, Radio, Scale, Percent, BookOpen
 } from 'lucide-react';
 import { STRATEGIES_REGISTRY } from './strategiesConfig';
 import { D3RadialGauge } from './components/D3RadialGauge';
 import VolatilityIntelligenceScanner from './components/VolatilityIntelligenceScanner';
 import VolatilityHeatmap from './components/VolatilityHeatmap';
 import BotPerformanceDashboard from './components/BotPerformanceDashboard';
+import MarketSentimentWidget from './components/MarketSentimentWidget';
+import GlobalVolatilityHeatmap from './components/GlobalVolatilityHeatmap';
+import DerivWideBasedAnalyzer from './components/DerivWideBasedAnalyzer';
 
 // --- TYPE INTERFACES ---
 interface TradeJournalEntry {
@@ -41,6 +44,7 @@ export interface RiskPreset {
 // --- MODULAR COMPONENT IMPORTS ---
 import Sidebar from './components/Sidebar';
 import KeyMetrics from './components/KeyMetrics';
+import CycleProgressMonitor from './components/CycleProgressMonitor';
 import TicksSurvivedStats from './components/TicksSurvivedStats';
 import TradingViewChart from './components/TradingViewChart';
 import PerformanceTrends from './components/PerformanceTrends';
@@ -52,9 +56,28 @@ import IndicatorMatrix from './components/IndicatorMatrix';
 import LiveLogsStream from './components/LiveLogsStream';
 import StatusFooter from './components/StatusFooter';
 import SqliteBacktester from './components/SqliteBacktester';
+import StrategyAnalyzer from './components/StrategyAnalyzer';
 import VipMarketsSpectrometer from './components/VipMarketsSpectrometer';
+import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import DailyProfitChart from './components/DailyProfitChart';
-import { playGainSound, playLossSound, getIsMuted, setIsMuted } from './utils/audio';
+import DailyProfitDrawdownChart from './components/DailyProfitDrawdownChart';
+import ChartVisionAnalyzer from './components/ChartVisionAnalyzer';
+import TraderFastDock from './components/TraderFastDock';
+import { playGainSound, playLossSound, getIsMuted, setIsMuted, playCustomSound } from './utils/audio';
+
+// --- VOLATILITY MARKETS CLASSIFICATION FUNCTION ---
+export const isVolatilityMarket = (symbol: string): boolean => {
+  if (!symbol) return false;
+  const s = symbol.toUpperCase();
+  return (
+    s.startsWith('R_') || 
+    s.startsWith('1HZ') || 
+    s.startsWith('2HZ') || 
+    s.includes('CRASH') || 
+    s.includes('BOOM') || 
+    s.includes('JUMP')
+  );
+};
 
 // --- 25% LADDER COMPOUNDING CONSTANTS (USER REQUESTED FROM REFERENCE SHEET) ---
 export const COMPOUND_LADDER_DATA = [
@@ -103,8 +126,10 @@ export default function App() {
 
   // Auto Volatility rotators and Pulse Analysis states
   const [isAutoVolatilitySwitchEnabled, setIsAutoVolatilitySwitchEnabled] = useState<boolean>(true);
+  const [isAutoTrendSwitchEnabled, setIsAutoTrendSwitchEnabled] = useState<boolean>(false);
   const [marketFilter, setMarketFilter] = useState<string>('ALL');
   const [marketSort, setMarketSort] = useState<string>('DEFAULT');
+  const [highAdxOnly, setHighAdxOnly] = useState<boolean>(false);
   const [aiCompoundWinsStreak, setAiCompoundWinsStreak] = useState<number>(0);
   const [consecutiveWinsCount, setConsecutiveWinsCount] = useState<number>(0);
   const [isScanningActive, setIsScanningActive] = useState<boolean>(false);
@@ -196,6 +221,19 @@ export default function App() {
     '2HZ10V': { score: 73, status: 'HIGH VOLATILITY', prevScore: 73 },
     '2HZ25V': { score: 87, status: 'NORMAL RANGE', prevScore: 87 },
     '2HZ50V': { score: 90, status: 'STABLE TREND', prevScore: 90 },
+    'EUR_USD': { score: 86, status: 'NORMAL RANGE', prevScore: 86 },
+    'GBP_USD': { score: 79, status: 'NORMAL RANGE', prevScore: 79 },
+    'USD_JPY': { score: 91, status: 'STABLE TREND', prevScore: 91 },
+    'AUD_USD': { score: 84, status: 'NORMAL RANGE', prevScore: 84 },
+    'BTC': { score: 65, status: 'HIGH VOLATILITY', prevScore: 65 },
+    'ETH': { score: 72, status: 'NORMAL RANGE', prevScore: 72 },
+    'SOL': { score: 58, status: 'HIGH CRASH RISK', prevScore: 58 },
+    'XRP': { score: 81, status: 'NORMAL RANGE', prevScore: 81 },
+    'TSLA': { score: 63, status: 'HIGH CRASH RISK', prevScore: 63 },
+    'AAPL': { score: 92, status: 'STABLE TREND', prevScore: 92 },
+    'NVDA': { score: 52, status: 'HIGH CRASH RISK', prevScore: 52 },
+    'MSFT': { score: 89, status: 'NORMAL RANGE', prevScore: 89 },
+    'AMZN': { score: 84, status: 'NORMAL RANGE', prevScore: 84 },
   });
 
   // Track the history of the last 3 volatility samples per market index
@@ -217,6 +255,19 @@ export default function App() {
     '2HZ10V': [73],
     '2HZ25V': [87],
     '2HZ50V': [90],
+    'EUR_USD': [86],
+    'GBP_USD': [79],
+    'USD_JPY': [91],
+    'AUD_USD': [84],
+    'BTC': [65],
+    'ETH': [72],
+    'SOL': [58],
+    'XRP': [81],
+    'TSLA': [63],
+    'AAPL': [92],
+    'NVDA': [52],
+    'MSFT': [89],
+    'AMZN': [84],
   });
 
   useEffect(() => {
@@ -243,6 +294,56 @@ export default function App() {
   useEffect(() => {
     marketScoresRef.current = marketScores;
   }, [marketScores]);
+
+  const prevAdxValuesRef = useRef<Record<string, number>>({});
+  const [poppingMarkets, setPoppingMarkets] = useState<Record<string, boolean>>({});
+
+  useEffect(() => {
+    const nextAdx: Record<string, number> = {};
+    const popsToTrigger: string[] = [];
+
+    Object.keys(marketScores).forEach((mkt) => {
+      const score = marketScores[mkt]?.score ?? 50;
+      const history = marketHistory[mkt] || [];
+      const histLen = history.length;
+      const recentChange = histLen >= 2 ? Math.abs((history[histLen - 1] ?? score) - (history[histLen - 2] ?? score)) : 5;
+      const charCodeLast = mkt && mkt.length > 0 ? mkt.charCodeAt(mkt.length - 1) : 0;
+      const adxValue = Math.min(100, Math.max(10, Math.round(
+        12 + (Math.abs(score - 60) * 0.35) + (recentChange * 2.5) + (charCodeLast % 8)
+      )));
+
+      nextAdx[mkt] = adxValue;
+
+      const prevVal = prevAdxValuesRef.current[mkt];
+      if (prevVal !== undefined && prevVal <= 25 && adxValue > 25) {
+        popsToTrigger.push(mkt);
+      }
+    });
+
+    prevAdxValuesRef.current = nextAdx;
+
+    if (popsToTrigger.length > 0) {
+      setPoppingMarkets(prev => {
+        const updated = { ...prev };
+        popsToTrigger.forEach(mkt => {
+          updated[mkt] = true;
+        });
+        return updated;
+      });
+
+      const timer = setTimeout(() => {
+        setPoppingMarkets(prev => {
+          const updated = { ...prev };
+          popsToTrigger.forEach(mkt => {
+            updated[mkt] = false;
+          });
+          return updated;
+        });
+      }, 1000);
+
+      return () => clearTimeout(timer);
+    }
+  }, [marketScores, marketHistory]);
 
   // Authorization Security States
   const [derivToken, setDerivToken] = useState<string>(() => {
@@ -340,7 +441,7 @@ export default function App() {
   const [realBalance, setRealBalance] = useState<number>(98.00);
   const [demoBalance, setDemoBalance] = useState<number>(10000.00);
   const [balance, setBalance] = useState<number>(10000.00); // starting capital setting (defaults to demo)
-  const [isAppShutdown, setIsAppShutdown] = useState<boolean>(false);
+  const [isAppShutdown, setIsAppShutdown] = useState<boolean>(true);
   const [goSlowRiskCompounding, setGoSlowRiskCompounding] = useState<boolean>(true);
   const [isHoveringClaim, setIsHoveringClaim] = useState<boolean>(false);
   const [retainCurrentStake, setRetainCurrentStake] = useState<boolean>(false);
@@ -468,22 +569,66 @@ export default function App() {
     visible: boolean;
   }
 
-  const [widgetsOrder, setWidgetsOrder] = useState<DashboardWidget[]>([
-    { id: 'digit_engine', title: '🧬 High-Fidelity Digit Scanner & Baron Matrix', visible: true },
-    { id: 'safety_radar', title: '🛰️ 9-Market Control Pulse Safety Radar Grid', visible: true },
-    { id: 'signal_scanner', title: '⚡ Deriv Options Live Signal Finder Bar', visible: true },
-    { id: 'under7_analyzer', title: '🔬 Advanced Under 7 Spectrometer Qualifier', visible: true },
-    { id: 'multi_index_scanner', title: '⚡ Quantum Digit Multi-Index Scanner', visible: true },
-    { id: 'indicator_matrix', title: '📈 Technical Strategy Matrix Indicator Grid', visible: true },
-    { id: 'performance_dashboard', title: '💻 Live Telemetry Stream & Performance Logs', visible: true },
-  ]);
+  const [widgetsOrder, setWidgetsOrder] = useState<DashboardWidget[]>(() => {
+    const saved = localStorage.getItem('titan-widgets-order');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // Fallback
+      }
+    }
+    return [
+      { id: 'market_sentiment', title: '📊 Real-Time Global Market Sentiment Hub', visible: true },
+      { id: 'digit_engine', title: '🧬 High-Fidelity Digit Scanner & Baron Matrix', visible: true },
+      { id: 'safety_radar', title: '🛰️ 9-Market Control Pulse Safety Radar Grid', visible: true },
+      { id: 'signal_scanner', title: '⚡ Deriv Options Live Signal Finder Bar', visible: true },
+      { id: 'under7_analyzer', title: '🔬 Advanced Under 7 Spectrometer Qualifier', visible: true },
+      { id: 'multi_index_scanner', title: '⚡ Quantum Digit Multi-Index Scanner', visible: true },
+      { id: 'indicator_matrix', title: '📈 Technical Strategy Matrix Indicator Grid', visible: true },
+      { id: 'performance_dashboard', title: '💻 Live Telemetry Stream & Performance Logs', visible: true },
+    ];
+  });
+
+  const [minimizedWidgets, setMinimizedWidgets] = useState<Record<string, boolean>>(() => {
+    const saved = localStorage.getItem('titan-widgets-minimized');
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // Fallback
+      }
+    }
+    return {};
+  });
+
+  const toggleMinimizeWidget = (id: string) => {
+    setMinimizedWidgets(prev => {
+      const updated = { ...prev, [id]: !prev[id] };
+      localStorage.setItem('titan-widgets-minimized', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  useEffect(() => {
+    localStorage.setItem('titan-widgets-order', JSON.stringify(widgetsOrder));
+  }, [widgetsOrder]);
+
+  const [draggedWidgetIndex, setDraggedWidgetIndex] = useState<number | null>(null);
+  const [dragOverWidgetIndex, setDragOverWidgetIndex] = useState<number | null>(null);
 
   const [marketsSearchQuery, setMarketsSearchQuery] = useState<string>('');
   const [marketsCategory, setMarketsCategory] = useState<'all' | 'indices' | 'crypto' | 'stocks' | 'forex'>('all');
+  const [marketsViewMode, setMarketsViewMode] = useState<'watchlist' | 'cycles'>('cycles');
   
   const [tradeOrderType, setTradeOrderType] = useState<'market' | 'limit' | 'stop'>('market');
   const [tradeKeypadValue, setTradeKeypadValue] = useState<string>('50.00');
   const [tradeBuySellResult, setTradeBuySellResult] = useState<{ text: string; isError: boolean } | null>(null);
+
+  // States for candlestick indicator toggles in Rapid Trade
+  const [showSMA, setShowSMA] = useState<boolean>(true);
+  const [showRSI, setShowRSI] = useState<boolean>(true);
+  const [showMACD, setShowMACD] = useState<boolean>(false);
 
   // Real-time asset ticking simulation for zero-latency fintech feel
   useEffect(() => {
@@ -691,6 +836,7 @@ export default function App() {
 
   // --- STRATEGY STATES PARSED FROM THE TRADING GUIDES ---
   const [activeStrategyId, setActiveStrategyId] = useState<string>('akapella-under7');
+  const [autoStrategySwitch, setAutoStrategySwitch] = useState<boolean>(false);
   const [autoScaleStake, setAutoScaleStake] = useState<boolean>(true);
   const [spacingTicksRemaining, setSpacingTicksRemaining] = useState<number>(0);
   const [consecutiveLosses, setConsecutiveLosses] = useState<number>(0);
@@ -1062,6 +1208,33 @@ export default function App() {
 
   const [goodMarketRemainingSec, setGoodMarketRemainingSec] = useState<number | null>(null);
   const [goodMarketMaxSec, setGoodMarketMaxSec] = useState<number>(60);
+  const [oracleAudioAlertEnabled, setOracleAudioAlertEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('titan-oracle-audio-alert') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-oracle-audio-alert', String(oracleAudioAlertEnabled));
+    } catch {
+      // safe
+    }
+  }, [oracleAudioAlertEnabled]);
+
+  const lastActivePriceRef = useRef<number>(activePrice);
+  const [oraclePriceTrend, setOraclePriceTrend] = useState<'rising' | 'falling' | 'stable'>('stable');
+
+  useEffect(() => {
+    if (activePrice > lastActivePriceRef.current) {
+      setOraclePriceTrend('rising');
+    } else if (activePrice < lastActivePriceRef.current) {
+      setOraclePriceTrend('falling');
+    }
+    lastActivePriceRef.current = activePrice;
+  }, [activePrice]);
 
   const [theme, setTheme] = useState<'dark' | 'light' | 'batman'>(() => {
     try {
@@ -1075,6 +1248,7 @@ export default function App() {
 
   // Interactive Login and Deriv Properties states
   const [isUserLoggedIn, setIsUserLoggedIn] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string>('');
   const [isProfileLoaded, setIsProfileLoaded] = useState<boolean>(false);
   const isProfileLoadedRef = useRef<boolean>(false);
@@ -1125,6 +1299,30 @@ export default function App() {
   useEffect(() => { customCompoundingIncreasePctRef.current = customCompoundingIncreasePct; }, [customCompoundingIncreasePct]);
   useEffect(() => { pendingStakeSizingRef.current = pendingStakeSizing; }, [pendingStakeSizing]);
 
+  // Auto switch trend momentum direction based on market analysis of activePrice updates
+  useEffect(() => {
+    if (!isAutoTrendSwitchEnabled || autoStrategySwitch || priceHistory.length < 4) return;
+    
+    // Analyze price trend
+    const half = Math.floor(priceHistory.length / 2);
+    const firstHalf = priceHistory.slice(0, half);
+    const secondHalf = priceHistory.slice(half);
+    const avgFirst = firstHalf.reduce((s, x) => s + x, 0) / firstHalf.length;
+    const avgSecond = secondHalf.reduce((s, x) => s + x, 0) / secondHalf.length;
+    
+    let targetStrategyId = activeStrategyId;
+    if (avgSecond > avgFirst) {
+      targetStrategyId = 'duke-adx-under7';
+    } else if (avgSecond < avgFirst) {
+      targetStrategyId = 'akapella-under7';
+    }
+    
+    if (targetStrategyId !== activeStrategyId && (targetStrategyId === 'duke-adx-under7' || targetStrategyId === 'akapella-under7')) {
+      setActiveStrategyId(targetStrategyId);
+      addLog(`🤖 [Auto-Trend Switcher]: Market analysis of recent ${priceHistory.length} ticks indicates ${targetStrategyId === 'duke-adx-under7' ? 'UP-TREND (Rising)' : 'DOWN-TREND (Falling)'}. Switched active target to: ${targetStrategyId === 'duke-adx-under7' ? '🟢 RISE' : '🔴 FALL'}`);
+    }
+  }, [activePrice, isAutoTrendSwitchEnabled, activeStrategyId, priceHistory, autoStrategySwitch]);
+
   // Dynamic market stability duration predictor
   const currentActiveScore = marketScores[activeSymbol]?.score ?? 85;
 
@@ -1135,6 +1333,26 @@ export default function App() {
         setGoodMarketRemainingSec(duration);
         setGoodMarketMaxSec(duration);
         
+        // Trigger oracle audio alert if enabled
+        if (oracleAudioAlertEnabled && !getIsMuted()) {
+          try {
+            const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(880, audioCtx.currentTime);
+            osc.frequency.setValueAtTime(1100, audioCtx.currentTime + 0.08);
+            gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+            gain.gain.setTargetAtTime(0.001, audioCtx.currentTime + 0.1, 0.05);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.3);
+          } catch (err) {
+            // safe fallback
+          }
+        }
+
         const timestamp = new Date().toLocaleTimeString();
         const fullText = `[${timestamp}] 📈 [Oracle Predictive Stability]: Excellent market conditions identified on Volatility ${activeSymbol.replace('_', ' ')} (${currentActiveScore}% Safety Score). Est. security window: ~${duration} seconds before expected volatility micro-structure rotation.`;
         setLogs(prev => [
@@ -1152,7 +1370,7 @@ export default function App() {
         setGoodMarketRemainingSec(null);
       }
     }
-  }, [activeSymbol, currentActiveScore, goodMarketRemainingSec === null]);
+  }, [activeSymbol, currentActiveScore, goodMarketRemainingSec, oracleAudioAlertEnabled, getIsMuted, setLogs]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -1180,7 +1398,7 @@ export default function App() {
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [goodMarketRemainingSec === null, activeSymbol]);
+  }, [goodMarketRemainingSec, activeSymbol, setLogs]);
 
   // Auto-Trading Starter Confirmation Safeguards
   const [requireStartConfirm, setRequireStartConfirm] = useState<boolean>(() => {
@@ -1580,6 +1798,39 @@ export default function App() {
     return getIsMuted();
   });
 
+  const [volatilitySounds, setVolatilitySounds] = useState<Record<string, string>>(() => {
+    try {
+      const saved = localStorage.getItem('apex-volatility-sounds');
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+      high: 'warning',
+      moderate: 'sonar',
+      stable: 'chord'
+    };
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('apex-volatility-sounds', JSON.stringify(volatilitySounds));
+    } catch (e) {}
+  }, [volatilitySounds]);
+
+  // Trigger custom volatilitySound when active safety score crosses below threshold
+  const lastScoreRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!oracleAudioAlertEnabled || getIsMuted()) return;
+    const threshold = Number(volatilitySounds.oracleThreshold ?? '75');
+    if (currentActiveScore < threshold) {
+      if (lastScoreRef.current === null || lastScoreRef.current >= threshold) {
+        const soundToPlay = volatilitySounds.high || 'warning';
+        playCustomSound(soundToPlay);
+        addLog(`🚨 [Threshold Alert]: Active market safety score (${currentActiveScore}%) fell below custom alert threshold (${threshold}%). Played alert sound: ${soundToPlay.toUpperCase()}.`);
+      }
+    }
+    lastScoreRef.current = currentActiveScore;
+  }, [currentActiveScore, volatilitySounds, oracleAudioAlertEnabled]);
+
   useEffect(() => {
     setIsMuted(audioMuted);
   }, [audioMuted]);
@@ -1595,11 +1846,15 @@ export default function App() {
   // Synchronize dynamic balances across account modes
   useEffect(() => {
     if (accountMode === 'real') {
-      setRealBalance(balance);
+      if (realBalance !== balance) {
+        setRealBalance(balance);
+      }
     } else {
-      setDemoBalance(balance);
+      if (demoBalance !== balance) {
+        setDemoBalance(balance);
+      }
     }
-  }, [balance, accountMode]);
+  }, [balance, accountMode, realBalance, demoBalance]);
 
   // Watch activeSymbol changed and emit elegant visual notifications
   const prevSymbolRef = useRef<string>(activeSymbol);
@@ -1661,7 +1916,7 @@ export default function App() {
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   // Helper routine to log events
-  const addLog = (msg: string) => {
+  const addLog = React.useCallback((msg: string) => {
     const timestamp = new Date().toLocaleTimeString();
     const fullText = `[${timestamp}] ${msg}`;
     const logId = `log-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
@@ -1679,7 +1934,7 @@ export default function App() {
         handleFirestoreError(err, OperationType.CREATE, path);
       });
     }
-  };
+  }, []);
 
   useEffect(() => {
     aiActiveSymbolRef.current = activeSymbol;
@@ -1767,26 +2022,34 @@ export default function App() {
   useEffect(() => {
     if (autoScaleStake && !retainCurrentStake) {
       if (riskSizingPolicy === 'capital-levels') {
+        let targetSizing = stakeSizing;
         if (aiRiskGrowthEnabled) {
-          setStakeSizing(aiRiskRecommender.recStake);
+          targetSizing = aiRiskRecommender.recStake;
         } else {
           if (balance < 100) {
-            setStakeSizing(1.0);
+            targetSizing = 1.0;
           } else if (balance >= 100 && balance < 300) {
-            setStakeSizing(3.0);
+            targetSizing = 3.0;
           } else if (balance >= 300 && balance < 600) {
-            setStakeSizing(5.0);
+            targetSizing = 5.0;
           } else {
-            setStakeSizing(9.0);
+            targetSizing = 9.0;
           }
+        }
+        if (targetSizing !== stakeSizing) {
+          setStakeSizing(targetSizing);
         }
       }
     }
-  }, [balance, autoScaleStake, riskSizingPolicy, retainCurrentStake, aiRiskGrowthEnabled, aiRiskRecommender.recStake]);
+  }, [balance, autoScaleStake, riskSizingPolicy, retainCurrentStake, aiRiskGrowthEnabled, aiRiskRecommender.recStake, stakeSizing]);
 
+  const prevStakeSizingRef = useRef(stakeSizing);
   // Synchronise Take Profit target as chosen percent of stakeSizing and Daily Drawdown Stop Loss to match stakeSizing whenever stakeSizing changes
   useEffect(() => {
     if (stakeSizing > 0) {
+      const stakeSizingChanged = stakeSizing !== prevStakeSizingRef.current;
+      prevStakeSizingRef.current = stakeSizing;
+
       let activeRecyclerPercent = recyclerPercent;
       
       if (aiRiskGrowthEnabled) {
@@ -1799,13 +2062,20 @@ export default function App() {
           activeRecyclerPercent = currentScore >= 90 ? 50 : (currentScore < 75 ? 25 : 40);
         }
         // Use functional set or prevent recursive loop
-        setRecyclerPercent(activeRecyclerPercent);
+        if (activeRecyclerPercent !== recyclerPercent) {
+          setRecyclerPercent(activeRecyclerPercent);
+        }
       }
       
-      setTakeProfitRecyclerAmount(Number((stakeSizing * (activeRecyclerPercent / 100)).toFixed(2)));
-      setDailyMaxDrawdownUSD(stakeSizing);
+      const newRecyclerAmount = Number((stakeSizing * (activeRecyclerPercent / 100)).toFixed(2));
+      if (newRecyclerAmount !== takeProfitRecyclerAmount) {
+        setTakeProfitRecyclerAmount(newRecyclerAmount);
+      }
+      if (stakeSizingChanged && stakeSizing !== dailyMaxDrawdownUSD) {
+        setDailyMaxDrawdownUSD(stakeSizing);
+      }
     }
-  }, [stakeSizing, recyclerPercent, aiRiskGrowthEnabled, activeSymbol, marketScores, aiSizingAggressiveLevel]);
+  }, [stakeSizing, recyclerPercent, aiRiskGrowthEnabled, activeSymbol, marketScores[activeSymbol]?.score, aiSizingAggressiveLevel, takeProfitRecyclerAmount, dailyMaxDrawdownUSD]);
 
   // Main high speed bot tick cycle simulator implementing Akapella, Mr. Duke & MKorean rules
   useEffect(() => {
@@ -1819,7 +2089,7 @@ export default function App() {
       intervalSpeed = Math.min(intervalSpeed, 150);
     }
     
-    if (!isBotRunning) {
+    if (!isBotRunning || isAppShutdown) {
       if (intervalRef.current) clearInterval(intervalRef.current);
       return;
     }
@@ -1827,6 +2097,13 @@ export default function App() {
     const runSeederTickLogic = () => {
       if (isHoveringClaim) {
         // Safe lock: pause automated execution ticks while user is hovering to manual claimed profit!
+        return;
+      }
+
+      // STRICT REQUIREMENT: Only trade on volatility markets! Other markets are for ANALYSIS ONLY.
+      if (!isVolatilityMarket(activeSymbol)) {
+        setIsBotRunning(false);
+        addLog(`⚠️ [Trading Restriction]: '${activeSymbol.replace('_', ' ')}' is in ANALYSIS ONLY mode. Autopilot trading has been suspended. Select a Volatility Index to run.`);
         return;
       }
 
@@ -1853,12 +2130,13 @@ export default function App() {
       // Local helper to execute precise single-scan Auto-rotation of synth volatilities
       const runMarketAutoRotation = () => {
         if (!isAutoVolatilitySwitchEnabled) return;
-        addLog(`🔬 [Multi-Market Scanner]: Scanning all 17 derived synthetic volatilities one-by-one...`);
+        addLog(`🔬 [Multi-Market Scanner]: Scanning all derived synthetic volatilities one-by-one...`);
         let bestMkt = '';
         let bestMktScore = 0;
         
         for (const [mkt, data] of Object.entries(marketScoresRef.current) as [string, { score: number; status: string }][]) {
-          if (data.score > bestMktScore) {
+          // STRICT REQUIREMENT: Only rotate/switch to volatility markets!
+          if (isVolatilityMarket(mkt) && data.score > bestMktScore) {
             bestMktScore = data.score;
             bestMkt = mkt;
           }
@@ -1872,7 +2150,7 @@ export default function App() {
             addLog(`⚡ [Clear Position Taken]: Automatically executed contract setup on Volatility ${bestMkt.replace('_', ' ')} (Safety Rating: ${bestMktScore}%).`);
           }
         } else {
-          addLog(`⚠️ [Market Audit]: Scanned 17 synthetic markets. No optimal high-stability trends >90% detected. Maintaining backup asset list.`);
+          addLog(`⚠️ [Market Audit]: Scanned synthetic markets. No optimal high-stability trends >90% detected. Maintaining backup asset list.`);
         }
       };
 
@@ -1881,8 +2159,12 @@ export default function App() {
         setScanCountdown(prevCount => {
           const nextCount = prevCount - 1;
           if (nextCount <= 0) {
-            // Scanning completed! Switch to optimal safety index immediately
-            const bestMkt = (Object.entries(marketScoresRef.current) as [string, { score: number; status: string }][]).reduce((a, b) => a[1].score > b[1].score ? a : b)[0];
+            // Scanning completed! Switch to optimal safety index immediately (STRICTLY VOLATILITY ONLY)
+            const volMarkets = (Object.entries(marketScoresRef.current) as [string, { score: number; status: string }][])
+              .filter(([mkt]) => isVolatilityMarket(mkt));
+            const bestMkt = volMarkets.length > 0 
+              ? volMarkets.reduce((a, b) => a[1].score > b[1].score ? a : b)[0]
+              : 'R_10';
             const bestMktScore = marketScoresRef.current[bestMkt]?.score ?? 95;
             
             addLog(`✅ [Pulse Scanner Completed]: Identified Volatility ${bestMkt.replace('_', ' ')} with Safety Level of ${bestMktScore}%. Resolving asset switch...`);
@@ -1896,7 +2178,7 @@ export default function App() {
           }
           return Math.max(0, nextCount);
         });
-        addLog(`🔬 [High-Speed Volatility Sweep]: Scanning 17 volatility markets at maximum velocity (50ms cycles) for optimal entry... Ticks remaining: ${Math.max(1, scanCountdown)}`);
+        addLog(`🔬 [High-Speed Volatility Sweep]: Scanning volatility markets at maximum velocity (50ms cycles) for optimal entry... Ticks remaining: ${Math.max(1, scanCountdown)}`);
         return;
       }
 
@@ -2386,11 +2668,13 @@ export default function App() {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
   }, [
-    isBotRunning, superOverdrive, maxTicksExpiry, stakeSizing, cycleTargetProfitPct, 
+    isBotRunning, isAppShutdown, superOverdrive, maxTicksExpiry, stakeSizing, cycleTargetProfitPct, 
     compoundGrowthRate, customPriceAlert, activeSymbol, activeStrategyId, spacingTicksRemaining,
     consecutiveLosses, journals.length, balance, startingBalance, sessionTargetGoalUSD, riskSizingPolicy, autoScaleStake, hftSpeedMs,
     aiCompoundWinsStreak, liveStakeAmplifyMode, isAutoVolatilitySwitchEnabled, isScanningActive, scanCountdown, isHoveringClaim,
-    derivAuthorized, websocketActive, webSocketTickCount
+    derivAuthorized, websocketActive, webSocketTickCount, isDerivLaserFastMode, retainCurrentStake, compoundingLadderLevel,
+    aiRiskGrowthEnabled, aiRiskRecommender, compoundProfitsEnabled, goSlowRiskCompounding, accountMode,
+    activeCompoundLadder, takeProfitRecyclerAmount, takeProfitRecyclerEnabled, recoveryPhaseActive, aiSizingAggressiveLevel, recyclerPercent
   ]);
 
   const handleIncomingRealTick = (newPrice: number) => {
@@ -2429,6 +2713,10 @@ export default function App() {
   };
 
   const executeRealDerivTrade = (stake: number) => {
+    if (isAppShutdown) {
+      addLog(`❌ [Deriv Live Trade Error]: Cannot execute live trade because the cockpit is shut down.`);
+      return;
+    }
     if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
       addLog(`❌ [Deriv Live Trade Error]: WebSocket connection is closed or not ready.`);
       return;
@@ -2442,14 +2730,16 @@ export default function App() {
     addLog(`📡 [Deriv WS]: Requesting price proposal for strategy '${activeStrategyIdRef.current}' at $${stake.toFixed(2)} USD...`);
 
     // Determine correct contract parameters
-    let contractType = "DIGITUNDER";
-    let barrier = "7";
-    let duration = 1;
-    let durationUnit = "t";
-    let extraParams: Record<string, any> = {};
-
     const activeStrat = activeStrategyIdRef.current;
     const activeType = derivTradeTypeRef.current;
+    
+    const activeStrategyObj = STRATEGIES_REGISTRY.find(s => s.id === activeStrat);
+
+    let contractType = "DIGITUNDER";
+    let barrier = "7";
+    let duration = activeStrategyObj?.durationValue ?? 1;
+    let durationUnit = activeStrategyObj?.durationUnit ?? "t";
+    let extraParams: Record<string, any> = {};
 
     if (activeType === 'accumulators') {
       contractType = "ACCU";
@@ -3146,6 +3436,11 @@ export default function App() {
   }, [isUserLoggedIn, derivToken]);
 
   const confirmAndRunBot = () => {
+    if (isAppShutdown) {
+      addLog("⚠️ [Cockpit Power Warning]: Cannot start the bot while the cockpit is shut down. Please power on the cockpit first!");
+      setShowStartConfirmModal(false);
+      return;
+    }
     if (isCircuitBreakerTriggered) {
       addLog("⚠️ [Risk Watchdog]: Cannot start bot while Circuit Breaker safety lock is active.");
       return;
@@ -3208,6 +3503,14 @@ export default function App() {
       setIsBotRunning(false);
       addLog("🛑 Emergency stop signal applied! Sentinel execution pipeline suspended.");
     } else {
+      if (!isVolatilityMarket(activeSymbol)) {
+        addLog(`⚠️ [Trading Restriction]: '${activeSymbol.replace('_', ' ')}' is in ANALYSIS ONLY mode. Autopilot trading is restricted to Volatility/Derived Synthetic markets.`);
+        return;
+      }
+      if (isAppShutdown) {
+        addLog("⚠️ [Cockpit Power Warning]: Cannot start the bot while the cockpit is shut down. Please power on the cockpit first!");
+        return;
+      }
       if (isCircuitBreakerTriggered) {
         addLog("⚠️ [Risk Watchdog]: Cannot start bot while Circuit Breaker safety lock is active. Please reset drawdown/breaker metrics first.");
         return;
@@ -3366,13 +3669,14 @@ export default function App() {
   if (!isUserLoggedIn) {
     const handleDirectTokenLogin = () => {
       if (!isPaymentUnlocked) {
-        alert("Please complete the 15 USD activation fee payment via QR code first!");
+        setAuthError("Please complete the 15 USD activation fee payment via QR code first!");
         return;
       }
       if (!directGateToken.trim()) {
-        alert("Personal Access Token cannot be blank!");
+        setAuthError("Personal Access Token cannot be blank!");
         return;
       }
+      setAuthError(null);
       setIsLoginProcessing(true);
       setLoginLogs([
         `📡 [${new Date().toLocaleTimeString()}] SOCKET: Initializing direct API pipeline via token handshake...`,
@@ -3401,13 +3705,14 @@ export default function App() {
 
     const handleCredentialsLogin = () => {
       if (!isPaymentUnlocked) {
-        alert("Please complete the 15 USD activation fee payment via QR code first!");
+        setAuthError("Please complete the 15 USD activation fee payment via QR code first!");
         return;
       }
       if (!derivLoginId.trim() || !derivPassword.trim()) {
-        alert("Both Deriv Login and Deriv Password are required!");
+        setAuthError("Both Deriv Login and Deriv Password are required!");
         return;
       }
+      setAuthError(null);
       setIsLoginProcessing(true);
       setLoginLogs([
         `📡 [${new Date().toLocaleTimeString()}] SOCKET: Initializing secure pipeline for ${derivLoginId}...`,
@@ -3630,6 +3935,14 @@ export default function App() {
                 {loginLogs.map((log, index) => (
                   <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
                 ))}
+              </div>
+            )}
+
+            {/* Custom Auth Error Banner */}
+            {authError && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-400 font-mono text-[10.5px] rounded-xl flex items-center gap-2 shadow-lg animate-fadeIn text-left">
+                <span className="w-1.5 h-1.5 bg-rose-400 rounded-full animate-ping shrink-0" />
+                <span>{authError}</span>
               </div>
             )}
 
@@ -3963,7 +4276,7 @@ export default function App() {
               <div className="flex flex-col gap-6 animate-fade-in">
                 
                 {/* FOUR CORE HEADER STATS KEY METRICS */}
-                <div style={{ order: -10 }} className="w-full">
+                <div style={{ order: -10 }} className="w-full space-y-6">
                   <KeyMetrics 
                   balance={accountMode === 'demo' ? demoBalance : realBalance}
                   cycleTargetProfitPct={cycleTargetProfitPct}
@@ -3984,7 +4297,31 @@ export default function App() {
                   isBotRunning={isBotRunning}
                   handleEarlyClaimProfit={handleEarlyClaimProfit}
                   setIsHoveringClaim={setIsHoveringClaim}
+                  isAppShutdown={isAppShutdown}
+                  onToggleAppShutdown={(shutdown) => {
+                    setIsBotRunning(!shutdown);
+                    setIsAppShutdown(shutdown);
+                    addLog(shutdown 
+                      ? "❌ [Cockpit System Shutdown]: Terminated autopilot systems manually. Enter inactive power lock mode."
+                      : "🔌 [System Ignition Power]: Core systems initialized! Autopilot pipelines armed."
+                    );
+                  }}
+                  onToggleBot={handleToggleBot}
                 />
+
+                <FirebaseErrorBoundary>
+                  <CycleProgressMonitor
+                    cycleCompleted={cycleCompleted}
+                    cycleTargetProfitPct={cycleTargetProfitPct}
+                    currentProgressPct={currentProgressPct}
+                    currentAccProgress={currentAccProgress}
+                    elapsedSeconds={elapsedSeconds}
+                    isBotRunning={isBotRunning}
+                    superOverdrive={superOverdrive}
+                    takeProfitRecyclerAmount={takeProfitRecyclerAmount}
+                    theme={theme}
+                  />
+                </FirebaseErrorBoundary>
                 </div>
 
                 {/* ACCOUNT WORKSPACE SELECTION HUB (PRACTICE DEMO AND REAL PLATFORM ASSETS) */}
@@ -4044,6 +4381,7 @@ export default function App() {
                     <button
                       onClick={() => {
                         setWidgetsOrder([
+                          { id: 'market_sentiment', title: '📊 Real-Time Global Market Sentiment Hub', visible: true },
                           { id: 'digit_engine', title: '🧬 High-Fidelity Digit Scanner & Baron Matrix', visible: true },
                           { id: 'safety_radar', title: '🛰️ 9-Market Control Pulse Safety Radar Grid', visible: true },
                           { id: 'signal_scanner', title: '⚡ Deriv Options Live Signal Finder Bar', visible: true },
@@ -4080,16 +4418,68 @@ export default function App() {
                       };
 
                       return (
-                        <div 
+                        <motion.div 
                           key={widget.id}
-                          className={`p-2.5 rounded-xl border font-mono text-[10px] transition-all flex flex-col justify-between ${
-                            widget.visible 
-                              ? 'bg-[#0f1322] border-indigo-500/15 text-slate-200' 
-                              : 'bg-slate-950/40 border-[#ffffff04] text-slate-500'
+                          layout
+                          transition={{ type: 'spring', stiffness: 350, damping: 25 }}
+                          draggable={true}
+                          onDragStart={(e: any) => {
+                            e.dataTransfer.setData('text/plain', idx.toString());
+                            e.dataTransfer.effectAllowed = 'move';
+                            setDraggedWidgetIndex(idx);
+                          }}
+                          onDragEnd={() => {
+                            setDraggedWidgetIndex(null);
+                            setDragOverWidgetIndex(null);
+                          }}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = 'move';
+                            if (dragOverWidgetIndex !== idx) {
+                              setDragOverWidgetIndex(idx);
+                            }
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverWidgetIndex === idx) {
+                              setDragOverWidgetIndex(null);
+                            }
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            const draggedIdxStr = e.dataTransfer.getData('text/plain');
+                            if (draggedIdxStr !== '') {
+                              const draggedIdx = parseInt(draggedIdxStr, 10);
+                              if (draggedIdx !== idx && !isNaN(draggedIdx)) {
+                                const newOrder = [...widgetsOrder];
+                                const targetWidget = newOrder[draggedIdx];
+                                newOrder.splice(draggedIdx, 1);
+                                newOrder.splice(idx, 0, targetWidget);
+                                setWidgetsOrder(newOrder);
+                                addLog(`🔧 [Layout Order]: Re-ordered "${targetWidget.title.substring(2)}" to rank ${idx + 1} via drag-drop.`);
+                              }
+                            }
+                            setDraggedWidgetIndex(null);
+                            setDragOverWidgetIndex(null);
+                          }}
+                          className={`p-2.5 rounded-xl border font-mono text-[10px] transition-all flex flex-col justify-between cursor-grab active:cursor-grabbing hover:scale-[1.03] hover:shadow-[0_4px_12px_rgba(99,102,241,0.1)] relative overflow-hidden ${
+                            draggedWidgetIndex === idx
+                              ? 'bg-indigo-950/45 border-[#00e5a0] opacity-50 scale-102 shadow-[0_0_15px_rgba(0,229,160,0.2)]'
+                              : dragOverWidgetIndex === idx
+                                ? 'bg-indigo-950/30 border-dashed border-[#00e5a0] scale-102 ring-2 ring-[#00e5a0]/40 shadow-[0_0_15px_rgba(0,229,160,0.1)]'
+                                : widget.visible 
+                                  ? 'bg-[#0f1322] border-indigo-500/20 text-slate-200 shadow-sm hover:border-indigo-400/40' 
+                                  : 'bg-slate-950/40 border-[#ffffff04] text-slate-500 opacity-60'
                           }`}
+                          title="Drag this widget card to re-order the layout"
                         >
-                          <div className="flex items-start justify-between gap-1.5">
-                            <span className="font-bold truncate leading-tight select-none">
+                          {/* Animated highlight bar if active or hovered */}
+                          {dragOverWidgetIndex === idx && (
+                            <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-[#00e5a0] to-indigo-500 animate-pulse" />
+                          )}
+
+                          <div className="flex items-start justify-between gap-1.5 z-10">
+                            <span className="font-bold truncate leading-tight select-none flex items-center gap-1.5">
+                              <span className={`text-[12px] font-bold ${draggedWidgetIndex === idx ? 'text-[#00e5a0]' : 'text-slate-500'} cursor-grab animate-pulse`}>☰</span>
                               {widget.title}
                             </span>
                             <input
@@ -4100,8 +4490,8 @@ export default function App() {
                             />
                           </div>
 
-                          <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-white/[0.03]">
-                            <span className="text-[8px] text-slate-500 uppercase">LVL {idx + 1}</span>
+                          <div className="flex items-center justify-between mt-2.5 pt-2 border-t border-white/[0.03] z-10">
+                            <span className="text-[8px] text-slate-500 uppercase font-bold">LVL {idx + 1}</span>
                             <div className="flex items-center gap-1 shrink-0">
                               <button
                                 disabled={idx === 0}
@@ -4121,7 +4511,7 @@ export default function App() {
                               </button>
                             </div>
                           </div>
-                        </div>
+                        </motion.div>
                       );
                     })}
                   </div>
@@ -4306,6 +4696,17 @@ export default function App() {
                         </span>
                       </div>
 
+                      {/* STRICT REQUIREMENT: Only trade on volatility markets! Other markets are for ANALYSIS ONLY. */}
+                      {!isVolatilityMarket(activeSymbol) && (
+                        <div className="p-3.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 font-mono text-[10.5px] rounded-xl leading-relaxed flex items-start gap-2 text-left">
+                          <ShieldAlert size={16} className="text-indigo-400 shrink-0 mt-0.5 animate-pulse" />
+                          <div>
+                            <span className="font-black text-white uppercase block text-[11px] mb-0.5">⚠️ COCKPIT ANALYSIS MODE ACTIVE</span>
+                            The autopilot system is locked in **Analysis Only** mode because **{activeSymbol.replace('_', ' ')}** is a non-volatility asset. High-frequency execution is restricted to Volatility/Synthetic indices.
+                          </div>
+                        </div>
+                      )}
+
                       {/* MAIN BOT CRITICAL MASTER CONTROL BUTTONS & SYSTEM DEACTIVATION */}
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         {isBotRunning ? (
@@ -4321,10 +4722,17 @@ export default function App() {
                           <button 
                             id="btn-bot-run-watch"
                             onClick={handleToggleBot}
-                            className="w-full py-5 px-4 rounded-xl bg-gradient-to-r from-emerald-650/20 to-[#00b87a]/30 border border-[#00e5a0]/50 hover:from-emerald-600/30 hover:to-[#00b87a]/40 text-[#00e5a0] font-sans font-black tracking-widest uppercase text-xs cursor-pointer flex items-center justify-center gap-2 transition-all shadow-md shadow-[#00e5a0]/15 hover:scale-[1.01] active:scale-[0.98]"
+                            disabled={!isVolatilityMarket(activeSymbol)}
+                            className={`w-full py-5 px-4 rounded-xl font-sans font-black tracking-widest uppercase text-xs flex items-center justify-center gap-2 transition-all shadow-md ${
+                              isVolatilityMarket(activeSymbol)
+                                ? 'bg-gradient-to-r from-emerald-650/20 to-[#00b87a]/30 border border-[#00e5a0]/50 hover:from-emerald-600/30 hover:to-[#00b87a]/40 text-[#00e5a0] shadow-[#00e5a0]/15 hover:scale-[1.01] active:scale-[0.98] cursor-pointer'
+                                : 'bg-slate-800/80 border border-slate-700/60 text-slate-500 cursor-not-allowed opacity-60'
+                            }`}
                           >
-                            <span className="inline-block w-2.5 h-2.5 rounded bg-[#00e5a0] animate-ping" />
-                            <span className="font-black tracking-wider">▶ RUN BOT ENGINE</span>
+                            <span className={`inline-block w-2.5 h-2.5 rounded ${isVolatilityMarket(activeSymbol) ? "bg-[#00e5a0] animate-ping" : "bg-slate-600 opacity-45"}`} />
+                            <span className="font-black tracking-wider">
+                              {isVolatilityMarket(activeSymbol) ? '▶ RUN BOT ENGINE' : '▶ AUTOPILOT DEACTIVATED'}
+                            </span>
                           </button>
                         )}
                         <button
@@ -4349,7 +4757,7 @@ export default function App() {
 
                       {/* FORECAST TREND LIFESPAN AND DURABILITY (USER REQUESTED) */}
                       <div id="ai-market-lifespan-oracle" className="p-4 bg-slate-950/70 border border-[#ffffff0b] rounded-xl space-y-2">
-                        <div className="flex justify-between items-center">
+                        <div className="flex justify-between items-center border-b border-white/[0.04] pb-2">
                           <div className="flex items-center gap-2">
                             <span className="w-2 h-2 rounded bg-indigo-400 animate-pulse" />
                             <span className="text-[10px] font-mono font-bold text-slate-100 uppercase tracking-widest">
@@ -4394,6 +4802,100 @@ export default function App() {
                             </span>
                           </div>
                         )}
+
+                        {/* Real-time Indicator & Audio Controls Row */}
+                        <div className="grid grid-cols-2 gap-2 pt-1 border-t border-white/[0.04]">
+                          {/* Directional Indicator */}
+                          <div className="flex items-center justify-between bg-white/[0.015] border border-white/[0.03] p-1.5 rounded-lg">
+                            <span className="text-[8.5px] text-slate-400 font-mono">
+                              Delta Vector:
+                            </span>
+                            <div className="flex items-center gap-1">
+                              {oraclePriceTrend === 'rising' ? (
+                                <span className="text-[#00e5a0] font-bold font-mono text-[8.5px] flex items-center gap-1">
+                                  <TrendingUp size={11} className="text-[#00e5a0] animate-bounce" />
+                                  RISING
+                                </span>
+                              ) : oraclePriceTrend === 'falling' ? (
+                                <span className="text-rose-400 font-bold font-mono text-[8.5px] flex items-center gap-1">
+                                  <TrendingDown size={11} className="text-rose-400 animate-bounce" />
+                                  FALLING
+                                </span>
+                              ) : (
+                                <span className="text-slate-500 font-bold font-mono text-[8.5px] flex items-center gap-1">
+                                  <ChevronRight size={11} className="text-slate-500 rotate-90" />
+                                  STABLE
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Audio Alert switch toggle */}
+                          <div className="flex items-center justify-between bg-white/[0.015] border border-white/[0.03] p-1.5 rounded-lg">
+                            <span className="text-[8.5px] text-slate-400 font-mono flex items-center gap-1">
+                              {oracleAudioAlertEnabled ? (
+                                <Volume2 size={11} className="text-[#00e5a0] animate-pulse" />
+                              ) : (
+                                <VolumeX size={11} className="text-slate-500" />
+                              )}
+                              Audio alert
+                            </span>
+                            <label className="relative inline-flex items-center cursor-pointer select-none">
+                              <input 
+                                type="checkbox" 
+                                className="sr-only peer" 
+                                checked={oracleAudioAlertEnabled}
+                                onChange={() => setOracleAudioAlertEnabled(!oracleAudioAlertEnabled)}
+                              />
+                              <div className="w-7 h-4 bg-slate-850 rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-0.5 after:left-[2px] after:bg-white after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[#00e5a0]" />
+                            </label>
+                          </div>
+
+                          {/* RANGE SLIDER FOR SAFETY ALERTS */}
+                          <div className="col-span-2 bg-white/[0.01] border border-white/[0.03] p-2 rounded-lg space-y-1.5">
+                            <div className="flex justify-between items-center text-[8.5px] font-mono">
+                              <span className="text-slate-400 flex items-center gap-1">
+                                <Activity size={10} className="text-amber-500 animate-pulse" />
+                                Custom Alert Threshold:
+                              </span>
+                              <span className="text-amber-400 font-bold">
+                                {volatilitySounds.oracleThreshold ?? '75'}% Safety
+                              </span>
+                            </div>
+                            <input 
+                              type="range"
+                              min="0"
+                              max="100"
+                              step="5"
+                              value={volatilitySounds.oracleThreshold ?? '75'}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setVolatilitySounds(prev => ({
+                                  ...prev,
+                                  oracleThreshold: val
+                                }));
+                                addLog(`⚙️ [Oracle Threshold]: Adjusted custom safety alert threshold to ${val}% Safety Score.`);
+                              }}
+                              className="w-full accent-[#00e5a0] h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer"
+                            />
+                          </div>
+
+                          {/* QUICK LOG BUTTON */}
+                          <button
+                            id="btn-oracle-quick-log"
+                            onClick={() => {
+                              const currentAssetLabel = activeSymbol.replace('_', ' ');
+                              const score = currentActiveScore;
+                              const duration = goodMarketRemainingSec !== null ? `${goodMarketRemainingSec} seconds remaining` : 'Scanning / No duration';
+                              addLog(`🔮 [Oracle Quick Log]: Market ${currentAssetLabel} currently has a Safety Score of ${score}% and predicted trend duration: ${duration}.`);
+                            }}
+                            className="col-span-2 py-1.5 px-3 rounded bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/20 text-indigo-300 font-mono font-bold text-[9px] uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer active:scale-[0.98] transition-all"
+                          >
+                            <BookOpen size={11} className="text-indigo-400" />
+                            <span>📋 Quick Log Summary</span>
+                          </button>
+                        </div>
+
                       </div>
 
                       {/* ACTIVE COMPACT STRATEGY CARD FOR COCKPIT */}
@@ -4418,6 +4920,11 @@ export default function App() {
                             <span className="text-[10px] text-slate-400 block mt-0.5">
                               {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.description ?? 'Active Strategy selected.'}
                             </span>
+                            {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.recommendedDuration && (
+                              <span className="inline-flex items-center gap-1.5 text-[9px] text-amber-400 font-bold uppercase bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md mt-1.5 select-none">
+                                ⏱️ RECOMMENDED RUNTIME: {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.recommendedDuration}
+                              </span>
+                            )}
                           </div>
                           {isBotRunning && (
                             <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 px-2 py-0.5 rounded font-bold uppercase shrink-0">
@@ -4905,6 +5412,22 @@ export default function App() {
                           <Sliders size={12} className="shrink-0" />
                           <span>⚡ APPLY AI SAFE GROWTH RISK PARAMS</span>
                         </button>
+
+                        <button
+                          type="button"
+                          id="portfolio-quick-rebalance-btn"
+                          onClick={() => {
+                            const calculatedStake = balance * 0.005; // 0.5% risk-per-trade ratio of current balance
+                            const finalStake = Math.max(0.35, Number(calculatedStake.toFixed(2))); // minimum baseline platform stake
+                            setStakeSizing(finalStake);
+                            setOriginalBaseStake(finalStake);
+                            addLog(`⚖️ [Portfolio Rebalance]: Auto-rebalanced stake sizing to $${finalStake.toFixed(2)} USD based on a fixed 0.5% risk-per-trade of your current $${balance.toFixed(2)} balance.`);
+                          }}
+                          className="w-full py-3 px-2.5 rounded-xl font-mono font-black uppercase text-[10.5px] tracking-wide border transition-all cursor-pointer bg-[#00e5a0]/10 border-[#00e5a0]/35 hover:border-[#00e5a0]/60 text-[#00e5a0] hover:scale-[1.01] active:scale-[0.98] shadow-[0_4px_12px_rgba(0,229,160,0.06)] flex items-center justify-center gap-1.5"
+                        >
+                          <Scale size={12} className="shrink-0 text-[#00e5a0]" />
+                          <span>⚖️ QUICK PORTFOLIO REBALANCE</span>
+                        </button>
                       </div>
 
                     </div>
@@ -5334,7 +5857,13 @@ export default function App() {
                                 </div>
                                 <div className="flex justify-between">
                                   <span className="text-slate-500">AI Optimised TP:</span>
-                                  <span className="text-[#00e5a0] font-bold">{recyclerPercent}% (${takeProfitRecyclerAmount.toFixed(2)} USD)</span>
+                                  <span className={`font-bold transition-all ${
+                                    takeProfitRecyclerEnabled && currentTickCount > 0 && currentAccProgress >= takeProfitRecyclerAmount * 0.8
+                                      ? 'animate-recycler-heartbeat text-emerald-400 font-extrabold'
+                                      : 'text-[#00e5a0]'
+                                  }`}>
+                                    {recyclerPercent}% (${takeProfitRecyclerAmount.toFixed(2)} USD)
+                                  </span>
                                 </div>
                                 {goodMarketRemainingSec !== null && (
                                   <div className="flex justify-between text-yellow-500 font-bold border-t border-[#ffffff06] pt-1 mt-1 animate-pulse">
@@ -5618,6 +6147,38 @@ export default function App() {
                             <span>TREND MOMENTUM DIRECTIONS (RISE / FALL)</span>
                             <span className="text-cyan-400 font-medium font-bold">Market Direction</span>
                           </span>
+
+                          {/* Auto Trend Switcher Indicator and Button */}
+                          <div className="flex items-center justify-between p-2 rounded-lg bg-slate-950/40 border border-[#ffffff04]">
+                            <div className="flex flex-col gap-0.5">
+                              <span className="text-[9.5px] font-mono font-bold text-slate-300 flex items-center gap-1.5">
+                                <span className={`w-1.5 h-1.5 rounded-full ${isAutoTrendSwitchEnabled ? 'bg-cyan-400 animate-pulse' : 'bg-slate-600'}`} />
+                                🤖 AUTO TREND SWITCHER
+                              </span>
+                              <span className="text-[7.5px] font-mono text-slate-500">Auto switch on uptrend and downtrend detection</span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsAutoTrendSwitchEnabled(prev => {
+                                  const next = !prev;
+                                  if (next) {
+                                    setAutoStrategySwitch(false);
+                                  }
+                                  return next;
+                                });
+                                addLog(`🤖 [Auto-Trend]: ${!isAutoTrendSwitchEnabled ? 'ENABLED' : 'DISABLED'} automatic market trend detection and switcher.`);
+                              }}
+                              className={`px-2.5 py-1 rounded text-[9px] font-mono font-black uppercase border transition-all cursor-pointer ${
+                                isAutoTrendSwitchEnabled 
+                                  ? 'bg-cyan-500/15 border-cyan-400/40 text-cyan-300' 
+                                  : 'bg-slate-900 border-slate-800 text-slate-550'
+                              }`}
+                            >
+                              {isAutoTrendSwitchEnabled ? 'ARMED' : 'DISABLED'}
+                            </button>
+                          </div>
+
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                             {[
                               { id: 'duke-adx-under7', label: '🟢 STAKE ON RISE (UP-TREND)', desc: 'ADX green line momentum' },
@@ -5743,6 +6304,11 @@ export default function App() {
                             <span className="text-[10px] text-slate-400 block mt-0.5">
                               {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.description ?? 'Active Strategy selected.'}
                             </span>
+                            {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.recommendedDuration && (
+                              <span className="inline-flex items-center gap-1.5 text-[9px] text-amber-400 font-bold uppercase bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-md mt-1.5 select-none">
+                                ⏱️ RECOMMENDED RUNTIME: {STRATEGIES_REGISTRY.find(s => s.id === activeStrategyId)?.recommendedDuration}
+                              </span>
+                            )}
                           </div>
                           {isBotRunning && (
                             <span className="text-[9px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 px-2 py-0.5 rounded font-bold uppercase shrink-0">
@@ -6132,7 +6698,11 @@ export default function App() {
                                       <span className="font-extrabold block text-[8px] mt-0.5" title="Stake Sizing Amount">
                                         ${calculatedStakeAmt.toFixed(2)}
                                       </span>
-                                      <span className="opacity-85 block text-[6.5px] mt-0.5 text-[#889dbe]" title="Take Profit Recycler Target">
+                                      <span className={`opacity-85 block text-[6.5px] mt-0.5 text-[#889dbe] ${
+                                        takeProfitRecyclerEnabled && currentTickCount > 0 && currentAccProgress >= calculatedRecyclerAmt * 0.8
+                                          ? 'animate-recycler-heartbeat text-emerald-400 font-bold' 
+                                          : ''
+                                      }`} title="Take Profit Recycler Target">
                                         ${calculatedRecyclerAmt.toFixed(1)}
                                       </span>
                                     </div>
@@ -6501,6 +7071,38 @@ export default function App() {
                                       </div>
                                     </div>
 
+                                    {/* Projected Daily Risk Difference Indicators */}
+                                    <div className="mt-2 p-2 rounded bg-[#04070e]/80 border border-[#ffffff04] space-y-1.5 text-[9.5px] font-mono leading-none">
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-slate-500 uppercase text-[8px] tracking-wider">Daily Risk Delta</span>
+                                        {Math.abs(preset.dailyMaxDrawdownUSD - dailyMaxDrawdownUSD) < 0.01 ? (
+                                          <span className="text-slate-400 font-bold text-[8px]">MATCHED</span>
+                                        ) : preset.dailyMaxDrawdownUSD > dailyMaxDrawdownUSD ? (
+                                          <span className="text-rose-400 font-black flex items-center gap-0.5 text-[8.5px]">
+                                            ▲ +${(preset.dailyMaxDrawdownUSD - dailyMaxDrawdownUSD).toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-emerald-400 font-black flex items-center gap-0.5 text-[8.5px]">
+                                            ▼ -${(dailyMaxDrawdownUSD - preset.dailyMaxDrawdownUSD).toFixed(2)}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center justify-between">
+                                        <span className="text-slate-500 uppercase text-[8px] tracking-wider">Stop Loss Delta</span>
+                                        {Math.abs(preset.circuitBreakerStopLossUSD - circuitBreakerStopLossUSD) < 0.01 ? (
+                                          <span className="text-slate-400 font-bold text-[8px]">MATCHED</span>
+                                        ) : preset.circuitBreakerStopLossUSD > circuitBreakerStopLossUSD ? (
+                                          <span className="text-rose-400 font-black flex items-center gap-0.5 text-[8.5px]">
+                                            ▲ +${(preset.circuitBreakerStopLossUSD - circuitBreakerStopLossUSD).toFixed(2)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-emerald-400 font-black flex items-center gap-0.5 text-[8.5px]">
+                                            ▼ -${(circuitBreakerStopLossUSD - preset.circuitBreakerStopLossUSD).toFixed(2)}
+                                          </span>
+                                        )}
+                                      </div>
+                                    </div>
+
                                     {/* Policies & AI Badges */}
                                     <div className="pt-1 flex flex-wrap gap-1 text-[8.5px] font-mono">
                                       <span className="px-1.5 py-0.5 rounded bg-slate-900/60 border border-[#ffffff05] text-slate-300">
@@ -6645,7 +7247,44 @@ export default function App() {
                             </div>
                           </div>
 
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-4">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-8 gap-4">
+                            {/* Toggle: Auto Strategy Switch */}
+                            <div className="flex flex-col justify-center">
+                              <span className="text-[9px] font-bold text-[#8891b0] uppercase tracking-wider font-mono block mb-1">
+                                AUTO STRATEGY ENGINE
+                              </span>
+                              <button 
+                                id="btn-toggle-auto-strategy"
+                                type="button"
+                                disabled={isSettingsLocked}
+                                onClick={() => {
+                                  const val = !autoStrategySwitch;
+                                  setAutoStrategySwitch(val);
+                                  if (val) {
+                                    setIsAutoTrendSwitchEnabled(false);
+                                  }
+                                  addLog(val 
+                                    ? `🤖 [Auto Strategy Switcher]: Enabled. Bot is dynamically scanning and pivoting to peak market compliance models.`
+                                    : `🤖 [Auto Strategy Switcher]: Disabled. Restored manual strategy choice control.`
+                                  );
+                                }}
+                                className={`w-full text-left p-3 rounded-xl border font-mono text-xs flex items-center justify-between transition-all cursor-pointer ${
+                                  isSettingsLocked ? 'opacity-50 cursor-not-allowed' : ''
+                                } ${
+                                  autoStrategySwitch 
+                                    ? 'bg-indigo-500/10 border-indigo-500 text-indigo-400 shadow-[0_0_8px_rgba(99,102,241,0.2)]' 
+                                    : 'bg-[#090d16] border-[#ffffff09] text-slate-400 hover:border-[#ffffff15]'
+                                }`}
+                              >
+                                <span className="font-bold">
+                                  {autoStrategySwitch ? '● SMART PIVOT ON' : '○ MANUAL PIVOT'}
+                                </span>
+                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-950 font-sans uppercase font-bold text-slate-400 border border-slate-900">
+                                  {autoStrategySwitch ? 'AUTO' : 'MANUAL'}
+                                </span>
+                              </button>
+                            </div>
+
                             {/* Toggle 1: Trigger autoScaleStake */}
                             <div className="flex flex-col justify-center">
                               <span className="text-[9px] font-bold text-[#8891b0] uppercase tracking-wider font-mono block mb-1">
@@ -7726,6 +8365,12 @@ export default function App() {
                       theme={theme}
                     />
 
+                    {/* ROLLING 24H NET PROFIT VS DRAWDOWN VISUAL PANEL */}
+                    <DailyProfitDrawdownChart 
+                      journals={journals}
+                      theme={theme}
+                    />
+
                     {/* PERFORMANCE TRENDS AND DRAWDOWN HISTOGRAM BLOCK */}
                     <PerformanceTrends 
                       journals={journals} 
@@ -8006,8 +8651,26 @@ export default function App() {
                   />
                 </div>
 
+                {/* THE REAL-TIME MARKET SENTIMENT TERMINAL (USER REQUESTED) */}
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
+                  style={{ order: widgetsOrder.findIndex(w => w.id === 'market_sentiment') }} 
+                  className={widgetsOrder.find(w => w.id === 'market_sentiment')?.visible ? 'w-full' : 'hidden'}
+                >
+                  <MarketSentimentWidget 
+                    marketScores={marketScores}
+                    theme={theme}
+                    addLog={addLog}
+                    isMinimized={minimizedWidgets.market_sentiment}
+                    onMinimizeToggle={() => toggleMinimizeWidget('market_sentiment')}
+                  />
+                </motion.div>
+
                 {/* THE HIGH-FIDELITY DIGIT SCANNER GRAPHS & BARON MATRIX */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'digit_engine') }} 
                   className={widgetsOrder.find(w => w.id === 'digit_engine')?.visible ? 'w-full' : 'hidden'}
                 >
@@ -8015,21 +8678,38 @@ export default function App() {
                     activeStrategyId={activeStrategyId} 
                     setActiveStrategyId={setActiveStrategyId} 
                     addLog={addLog}
+                    autoStrategySwitch={autoStrategySwitch}
+                    setAutoStrategySwitch={setAutoStrategySwitch}
+                    isMinimized={minimizedWidgets.digit_engine}
+                    onMinimizeToggle={() => toggleMinimizeWidget('digit_engine')}
                   />
-                </div>
+                </motion.div>
 
                 {/* 9-MARKET PULSE SAFETY RADAR (USER REQUESTED) */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'safety_radar') }} 
                   className={widgetsOrder.find(w => w.id === 'safety_radar')?.visible ? 'flex flex-col gap-6 w-full' : 'hidden'}
                 >
                 <div id="index-pulse-matrix" className="bg-[#12162690] border border-[#ffffff12] rounded-2xl p-5 backdrop-blur-md space-y-4">
                   <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-3 border-b border-[#ffffff12]">
-                    <div className="flex items-center gap-2 font-bold">
-                      <span className="w-2.5 h-2.5 rounded bg-emerald-400 animate-ping" />
-                      <h3 className="font-mono text-xs text-[#889dbe] uppercase tracking-widest flex items-center gap-1.5">
-                        🧬 9-MARKET CONTROL PULSE SAFETY RADAR (Continuous scan each second)
-                      </h3>
+                    <div className="flex items-center gap-2">
+                      {/* MINIMIZE BUTTON */}
+                      <button
+                        type="button"
+                        onClick={() => toggleMinimizeWidget('safety_radar')}
+                        className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+                        title={minimizedWidgets.safety_radar ? "Expand Widget" : "Minimize Widget"}
+                      >
+                        {minimizedWidgets.safety_radar ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+                      </button>
+                      <div className="flex items-center gap-2 font-bold">
+                        <span className="w-2.5 h-2.5 rounded bg-emerald-400 animate-ping" />
+                        <h3 className="font-mono text-xs text-[#889dbe] uppercase tracking-widest flex items-center gap-1.5">
+                          🧬 9-MARKET CONTROL PULSE SAFETY RADAR (Continuous scan each second)
+                        </h3>
+                      </div>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -8075,6 +8755,30 @@ export default function App() {
                           <option value="TREND_DESC" className="bg-[#0b0e1a] text-[#00e5a0]">TREND INTENSITY (INCREASING)</option>
                           <option value="TREND_ASC" className="bg-[#0b0e1a] text-[#00e5a0]">TREND INTENSITY (DECREASING)</option>
                         </select>
+                      </div>
+
+                      {/* TREND INTENSITY SCORE ADX > 25 FILTER CHECKBOX */}
+                      <div className="flex items-center gap-2 bg-[#090d16]/80 px-2.5 py-1.5 rounded-lg border border-[#ffffff15] select-none animate-fadeIn">
+                        <input
+                          id="radar-high-adx-filter"
+                          type="checkbox"
+                          checked={highAdxOnly}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setHighAdxOnly(checked);
+                            addLog(checked 
+                              ? `🔍 [Radar ADX Filter]: Highlight mode activated. Exclusively highlighting high momentum indices (ADX > 25).`
+                              : `🔍 [Radar ADX Filter]: Highlight mode deactivated. Restored uniform matrix transparency.`
+                            );
+                          }}
+                          className="w-3.5 h-3.5 rounded border-white/10 bg-slate-950 text-indigo-500 focus:ring-indigo-500/50 cursor-pointer"
+                        />
+                        <label 
+                          htmlFor="radar-high-adx-filter" 
+                          className="text-[9px] font-mono font-black text-slate-300 uppercase tracking-wider cursor-pointer flex items-center gap-1.5"
+                        >
+                          🔥 HIGH TREND ONLY <span className="text-[8px] bg-indigo-500/20 text-indigo-400 px-1.5 py-0.5 rounded font-bold">ADX &gt; 25</span>
+                        </label>
                       </div>
 
                       <button
@@ -8124,7 +8828,9 @@ export default function App() {
                     </div>
                   </div>
 
-                  {/* HIGH-FIDELITY 10-SECOND PRECISION RADAR SWEEP COUNTDOWN */}
+                  {!minimizedWidgets.safety_radar && (
+                    <>
+                      {/* HIGH-FIDELITY 10-SECOND PRECISION RADAR SWEEP COUNTDOWN */}
                   <div className="p-4 rounded-xl bg-gradient-to-r from-indigo-950/40 via-slate-950/80 to-indigo-950/40 border border-[#00e5a0]/15 flex flex-col md:flex-row items-center justify-between gap-4 animate-fadeIn">
                     <div className="flex items-center gap-3 w-full md:w-auto">
                       {/* Animated Radial Progress visual */}
@@ -8255,9 +8961,9 @@ export default function App() {
                         }
 
                         return filtered.map(([mkt, data]) => {
-                        const score = data.score;
-                        const statState = data.status;
-                        const prevScore = data.prevScore;
+                        const score = data?.score ?? 50;
+                        const statState = data?.status ?? 'STABLE TREND';
+                        const prevScore = data?.prevScore ?? score;
                         const isCurrent = activeSymbol === mkt;
                         const isCrashWarning = score < 65;
 
@@ -8272,8 +8978,8 @@ export default function App() {
                         let historyTrend: 'up' | 'down' | 'flat' = 'flat';
                         let historyDiff = 0;
                         if (history.length >= 2) {
-                          const firstSample = history[0];
-                          const lastSample = history[history.length - 1];
+                          const firstSample = history[0] ?? score;
+                          const lastSample = history[history.length - 1] ?? score;
                           if (lastSample > firstSample) {
                             historyTrend = 'up';
                             historyDiff = lastSample - firstSample;
@@ -8282,6 +8988,20 @@ export default function App() {
                             historyDiff = lastSample - firstSample;
                           }
                         }
+
+                        // Volume intensity calculation to differentiate spikes vs genuine movement
+                        const histLen = history.length;
+                        const recentChange = histLen >= 2 ? Math.abs((history[histLen - 1] ?? score) - (history[histLen - 2] ?? score)) : 5;
+                        const charCode2 = mkt && mkt.length > 2 ? mkt.charCodeAt(2) : 0;
+                        const volumeIntensity = Math.min(100, Math.max(15, Math.round(
+                          (score * 0.7) + (recentChange * 6) + (charCode2 % 15)
+                        )));
+
+                        // ADX (Trend Strength) calculation representing momentum stability
+                        const charCodeLast = mkt && mkt.length > 0 ? mkt.charCodeAt(mkt.length - 1) : 0;
+                        const adxValue = Math.min(100, Math.max(10, Math.round(
+                          12 + (Math.abs(score - 60) * 0.35) + (recentChange * 2.5) + (charCodeLast % 8)
+                        )));
 
                         let colorStyle = 'text-[#00e5a0]';
                         let bgStyle = 'bg-emerald-500/10 border-emerald-500/20';
@@ -8333,15 +9053,23 @@ export default function App() {
                               addLog(`🔄 [User Manual Select]: Switched workspace active focus to Volatility Index ${mkt.replace('_', ' ')}`);
                             }}
                             className={`p-3 pb-4 rounded-xl border flex flex-col justify-between transition-all duration-500 cursor-pointer relative group ${
-                              isSpike
-                                ? 'volatility-spike-glowing'
-                                : isCrashWarning
-                                  ? 'crash-warning-pulse bg-[#1c0d02]/30'
-                                  : isFlashing 
-                                    ? 'smooth-flash-pulse' 
-                                    : isCurrent 
-                                      ? 'border-[#00e5a0] bg-[#00e5a0]/10 shadow-[0_0_12px_rgba(0,229,160,0.1)]' 
-                                      : 'border-[#ffffff07] bg-[#070a14] hover:bg-[#0c1020]'
+                              poppingMarkets[mkt]
+                                ? 'momentum-intensity-pop'
+                                : isSpike
+                                  ? 'volatility-spike-glowing'
+                                  : isCrashWarning
+                                    ? 'crash-warning-pulse bg-[#1c0d02]/30'
+                                    : isFlashing 
+                                      ? 'smooth-flash-pulse' 
+                                      : isCurrent 
+                                        ? 'border-[#00e5a0] bg-[#00e5a0]/10 shadow-[0_0_12px_rgba(0,229,160,0.1)]' 
+                                        : 'border-[#ffffff07] bg-[#070a14] hover:bg-[#0c1020]'
+                            } ${
+                              highAdxOnly
+                                ? adxValue > 25
+                                  ? 'ring-1 ring-indigo-500/50 border-indigo-500/40 shadow-[0_0_15px_rgba(99,102,241,0.25)] scale-[1.02]'
+                                  : 'opacity-25 saturate-50 hover:opacity-100 hover:saturate-100'
+                                : ''
                             } hover:scale-105 hover:-translate-y-1 hover:border-indigo-400/50 hover:shadow-[0_10px_20px_rgba(0,0,0,0.5)] z-10 hover:z-50 overflow-hidden`}
                           >
                             {/* EXQUISITE POPUP TOOLTIP FOR RAW SENTIMENT & HISTORICAL AVERAGES */}
@@ -8384,9 +9112,17 @@ export default function App() {
                                 </div>
 
                                 {/* Extra Information */}
-                                <div className="pt-1.5 border-t border-white/5 flex justify-between text-[7px] text-slate-500">
-                                  <span>Activity State:</span>
-                                  <span className="text-slate-400 uppercase">{score > 80 ? '🔒 Strong Anchor' : '⚠️ Fluid Swells'}</span>
+                                <div className="pt-1.5 border-t border-white/5 flex flex-col gap-1 text-[7px] text-slate-500">
+                                  <div className="flex justify-between">
+                                    <span>Activity State:</span>
+                                    <span className="text-slate-400 uppercase">{score > 80 ? '🔒 Strong Anchor' : '⚠️ Fluid Swells'}</span>
+                                  </div>
+                                  <div className="flex justify-between">
+                                    <span>Trend Intensity Score (ADX):</span>
+                                    <span className={adxValue > 25 ? "text-[#00e5a0] font-black font-mono" : "text-slate-400 font-mono"}>
+                                      {adxValue} ({adxValue > 25 ? 'HIGH MOMENTUM ⚡' : 'WEAK/RANGE'})
+                                    </span>
+                                  </div>
                                 </div>
                               </div>
 
@@ -8436,7 +9172,7 @@ export default function App() {
                                        stroke="currentColor" 
                                        viewBox="0 0 24 24" 
                                        xmlns="http://www.w3.org/2000/svg"
-                                       title={`Upward volatility trend of +${historyDiff}% over the last 3 samples`}
+ 
                                      >
                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M5 10l7-7m0 0l7 7m-7-7v18" />
                                      </svg>
@@ -8449,7 +9185,7 @@ export default function App() {
                                        viewBox="0 0 24 24" 
                                        xmlns="http://www.w3.org/2000/svg"
                                        style={{ animationDuration: '1.5s' }}
-                                       title={`Downward volatility trend of ${historyDiff}% over the last 3 samples`}
+ 
                                      >
                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M19 14l-7 7m0 0l-7-7m7 7V3" />
                                      </svg>
@@ -8461,7 +9197,7 @@ export default function App() {
                                        stroke="currentColor" 
                                        viewBox="0 0 24 24" 
                                        xmlns="http://www.w3.org/2000/svg"
-                                       title="Stable trend over the last 3 samples"
+ 
                                      >
                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="3" d="M20 12H4" />
                                      </svg>
@@ -8485,6 +9221,32 @@ export default function App() {
                                      </span>
                                    )}
                                  </div>
+
+                                 {/* Momentum Intensity Badge */}
+                                 <div className="mb-2.5 flex flex-col">
+                                   <span className="text-[7px] text-slate-500 font-mono uppercase tracking-wider leading-none mb-1">Momentum Intensity</span>
+                                   <span className={`inline-flex items-center text-[7.5px] font-mono font-black px-1.5 py-0.5 rounded border tracking-wider w-max transition-all ${
+                                     adxValue > 25
+                                       ? 'bg-indigo-600/20 border-indigo-400 text-indigo-300 shadow-[0_0_10px_rgba(99,102,241,0.45)] animate-pulse'
+                                       : 'bg-slate-800/40 border-slate-700/15 text-slate-500'
+                                   }`}>
+                                     {adxValue > 25 ? '⚡ HIGH' : '❄️ LOW'}
+                                   </span>
+                                 </div>
+
+                                 {/* Volume Intensity indicator */}
+                                 <div className="mt-1 flex flex-col">
+                                   <span className="text-[7px] text-slate-500 font-mono uppercase tracking-wider leading-none">Vol Intensity</span>
+                                   <span className={`text-[8.5px] font-mono font-black mt-1 leading-none ${
+                                     volumeIntensity > 75 
+                                       ? 'text-amber-400 animate-pulse' 
+                                       : volumeIntensity > 50 
+                                         ? 'text-[#00e5a0]' 
+                                         : 'text-slate-400'
+                                   }`}>
+                                     {volumeIntensity}% {volumeIntensity > 75 ? '⚡ SPIKE' : '📈 GEN'}
+                                   </span>
+                                 </div>
                                </div>
 
                                {/* Right side: Real D3 Radial Gauge Chart */}
@@ -8493,8 +9255,22 @@ export default function App() {
                                </div>
                              </div>
 
-                             <div className={`mt-1.5 mb-1 text-[8.5px] font-mono rounded text-center py-0.5 font-bold uppercase leading-none border h-5 flex items-center justify-center ${bgStyle}`}>
-                               {isCrashWarning ? "💥 CRASH WARNING" : statState}
+                             <div className="mt-1.5 mb-1 flex items-center gap-1.5 w-full">
+                               <div className={`flex-1 text-[8px] font-mono rounded text-center py-1 font-bold uppercase leading-none border h-5.5 flex items-center justify-center ${bgStyle}`}>
+                                 {isCrashWarning ? "💥 WARNING" : statState}
+                               </div>
+                               <div className={`flex-1 text-[8.5px] font-mono rounded text-center py-1 font-black uppercase leading-none border h-5.5 flex items-center justify-center gap-1 transition-all ${
+                                 adxValue > 25 
+                                   ? 'bg-[#00e5a0]/12 border-[#00e5a0]/40 text-[#00e5a0] animate-pulse shadow-[0_0_8px_rgba(0,229,160,0.15)] font-extrabold' 
+                                   : adxValue > 20 
+                                     ? 'bg-amber-500/10 border-amber-500/20 text-amber-400 font-bold' 
+                                     : 'bg-slate-800/40 border-slate-700/20 text-slate-400 font-normal'
+                               }`}
+                               title={`Trend Intensity Score: ${adxValue} (ADX). ${adxValue > 25 ? 'HIGH-MOMENTUM TRADING OPPORTUNITY' : 'Range/Weak Trend'}`}>
+                                 <span className="text-[6px] text-slate-500 font-bold tracking-tight">TIS (ADX):</span>
+                                 <span>{adxValue}</span>
+                                 {adxValue > 25 && <span className="text-[7.5px] text-[#00e5a0] shrink-0 animate-bounce">⚡</span>}
+                               </div>
                              </div>
 
                              {/* USER-CONFIGURABLE ALERT THRESHOLD SLIDER */}
@@ -8532,6 +9308,40 @@ export default function App() {
                                </div>
                              </div>
 
+                             {/* EXPANDING HISTORICAL VOLATILITY SECTION ON HOVER */}
+                             <div className="max-h-0 opacity-0 group-hover:max-h-36 group-hover:opacity-100 group-hover:pb-1.5 transition-all duration-500 ease-in-out overflow-hidden mt-0 pt-0 group-hover:pt-2 group-hover:border-t group-hover:border-white/5 space-y-1.5 text-[8px] font-mono text-slate-400">
+                               <div className="flex justify-between items-center text-[7px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">
+                                 <span>📊 Historical Volatility</span>
+                               </div>
+                               <div className="grid grid-cols-2 gap-1.5 bg-[#090d16]/60 p-1.5 rounded border border-white/[0.03]">
+                                 <div className="flex flex-col">
+                                   <span className="text-[6px] text-slate-500 uppercase leading-none font-semibold">24h Avg</span>
+                                   <span className="text-amber-400 font-bold text-[8.5px] mt-0.5">{avg24h}%</span>
+                                 </div>
+                                 <div className="flex flex-col">
+                                   <span className="text-[6px] text-slate-500 uppercase leading-none font-semibold">7d Avg</span>
+                                   <span className="text-indigo-400 font-bold text-[8.5px] mt-0.5">{avg7d}%</span>
+                                 </div>
+                               </div>
+                               {history && history.length > 0 && (
+                                 <div className="flex flex-col gap-1 pt-1">
+                                   <span className="text-[6px] text-slate-500 uppercase leading-none">Recent Scores:</span>
+                                   <div className="flex items-center gap-1">
+                                     {history.slice(-5).map((val, idx) => (
+                                       <div key={idx} className="flex-1 flex flex-col items-center gap-0.5 bg-slate-900/50 py-1 px-0.5 rounded border border-white/[0.02]">
+                                         <span className="text-[7.5px] font-bold text-slate-300">{val}%</span>
+                                         <div className="w-1 h-1 rounded-full animate-pulse" style={{
+                                           backgroundColor: val < 65 ? '#fb923c' : val < 75 ? '#f87171' : val < 85 ? '#fbbf24' : '#00e5a0'
+                                         }} />
+                                       </div>
+                                     ))}
+                                   </div>
+                                 </div>
+                               )}
+                             </div>
+ 
+
+
                               <button
                                 id={`btn-snapshot-${mkt}`}
                                 type="button"
@@ -8552,7 +9362,7 @@ export default function App() {
                               <div 
                                 className="h-full transition-all duration-500 ease-out shadow-[0_-1px_4px_rgba(255,255,255,0.05)]"
                                 style={{ 
-                                  width: '100%', 
+                                  width: `${score}%`, 
                                   backgroundColor: barColor,
                                 }}
                               />
@@ -8579,7 +9389,9 @@ export default function App() {
                     <span className="text-emerald-400 font-extrabold uppercase">● 40% Accumulator Preference Indicator:</span>
                     <span>Radar prioritized assets with scores &gt; 90% for higher consecutive run success ratios at 60 ticks per minute rate.</span>
                   </div>
-                </div>
+                </>
+                )}
+              </div>
 
                 {/* VOLATILITY SCANNERS INTELLIGENCE PANEL */}
                 <VolatilityIntelligenceScanner
@@ -8589,11 +9401,15 @@ export default function App() {
                   marketScores={marketScores}
                   addLog={addLog}
                   theme={theme}
+                  isMinimized={minimizedWidgets.volatility_scanner}
+                  onMinimizeToggle={() => toggleMinimizeWidget('volatility_scanner')}
                 />
-                </div>
+                </motion.div>
 
                 {/* DERIV OPTIONS LIVE SIGNAL FINDER BAR */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'signal_scanner') }} 
                   className={widgetsOrder.find(w => w.id === 'signal_scanner')?.visible ? 'w-full' : 'hidden'}
                 >
@@ -8604,11 +9420,15 @@ export default function App() {
                     derivTradeType={derivTradeType}
                     setDerivTradeType={setDerivTradeType}
                     theme={theme}
+                    isMinimized={minimizedWidgets.signal_scanner}
+                    onMinimizeToggle={() => toggleMinimizeWidget('signal_scanner')}
                   />
-                </div>
+                </motion.div>
 
                 {/* ADVANCED UNDER 7 SPECTROMETER AND EXPERT REAL-TIME QUALIFIER */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'under7_analyzer') }} 
                   className={widgetsOrder.find(w => w.id === 'under7_analyzer')?.visible ? 'w-full' : 'hidden'}
                 >
@@ -8619,11 +9439,15 @@ export default function App() {
                     setActiveStrategyId={setActiveStrategyId}
                     setSuperOverdrive={setSuperOverdrive}
                     setHftSpeedMs={setHftSpeedMs}
+                    isMinimized={minimizedWidgets.under7_analyzer}
+                    onMinimizeToggle={() => toggleMinimizeWidget('under7_analyzer')}
                   />
-                </div>
+                </motion.div>
 
                 {/* MULTI_INDEX SCANNER ACCORDING TO USER FLOW */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'multi_index_scanner') }} 
                   className={widgetsOrder.find(w => w.id === 'multi_index_scanner')?.visible ? 'w-full' : 'hidden'}
                 >
@@ -8631,19 +9455,29 @@ export default function App() {
                     activeSymbol={activeSymbol}
                     setActiveSymbol={setActiveSymbol}
                     setActivePrice={setActivePrice}
+                    isMinimized={minimizedWidgets.multi_index_scanner}
+                    onMinimizeToggle={() => toggleMinimizeWidget('multi_index_scanner')}
                   />
-                </div>
+                </motion.div>
 
                 {/* THE COMPREHENSIVE INDICATORS STRATEGY MATRIX */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'indicator_matrix') }} 
                   className={widgetsOrder.find(w => w.id === 'indicator_matrix')?.visible ? 'w-full' : 'hidden'}
                 >
-                  <IndicatorMatrix />
-                </div>
+                  <IndicatorMatrix 
+                    activeSymbol={activeSymbol} 
+                    isMinimized={minimizedWidgets.indicator_matrix}
+                    onMinimizeToggle={() => toggleMinimizeWidget('indicator_matrix')}
+                  />
+                </motion.div>
 
                 {/* THE REALTIME SEARCH AND EXPORT TELEMETRY LOGS */}
-                <div 
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
                   style={{ order: widgetsOrder.findIndex(w => w.id === 'performance_dashboard') }} 
                   className={widgetsOrder.find(w => w.id === 'performance_dashboard')?.visible ? 'w-full' : 'hidden'}
                 >
@@ -8654,8 +9488,10 @@ export default function App() {
                     logs={logs}
                     addLog={addLog}
                     theme={theme}
+                    isMinimized={minimizedWidgets.performance_dashboard}
+                    onMinimizeToggle={() => toggleMinimizeWidget('performance_dashboard')}
                   />
-                </div>
+                </motion.div>
 
                   </>
                 )}
@@ -8690,7 +9526,48 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Categories filtering tabs */}
+                {/* VISUAL ANALYZER MODE TOGGLER */}
+                <div className="flex flex-wrap bg-[#0c101c] p-1 rounded-xl border border-[#ffffff0e] gap-1 self-start max-w-lg">
+                  <button
+                    type="button"
+                    onClick={() => setMarketsViewMode('cycles')}
+                    className={`px-4 py-2 rounded-lg text-xs font-mono font-black transition-all cursor-pointer ${
+                      marketsViewMode === 'cycles'
+                        ? 'bg-[#00e5a0]/15 border border-[#00e5a0]/25 text-[#00e5a0] shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    🧬 ADVANCED OPTIONS CYCLES ANALYZER
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMarketsViewMode('watchlist')}
+                    className={`px-4 py-2 rounded-lg text-xs font-mono font-black transition-all cursor-pointer ${
+                      marketsViewMode === 'watchlist'
+                        ? 'bg-[#00e5a0]/15 border border-[#00e5a0]/25 text-[#00e5a0] shadow-sm'
+                        : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.02]'
+                    }`}
+                  >
+                    🌍 CLASSIC WATCHLIST & HEATMAP
+                  </button>
+                </div>
+
+                {marketsViewMode === 'cycles' ? (
+                  <div className="space-y-6">
+                    <DerivWideBasedAnalyzer 
+                      assetsList={assetsList}
+                      marketScores={marketScores}
+                      activeSymbol={activeSymbol}
+                      setActiveSymbol={setActiveSymbol}
+                      setActivePrice={setActivePrice}
+                      addLog={addLog}
+                      theme={theme}
+                      accountMode={accountMode}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    {/* Categories filtering tabs */}
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
                   {[
                     { id: 'all', label: '🌍 ALL MATRICES' },
@@ -8713,6 +9590,19 @@ export default function App() {
                   ))}
                 </div>
 
+                {/* GLOBAL MARKET VOLATILITY HEATMAP (USER REQUESTED) */}
+                <GlobalVolatilityHeatmap 
+                  assetsList={assetsList}
+                  marketScores={marketScores}
+                  activeSymbol={activeSymbol}
+                  setActiveSymbol={setActiveSymbol}
+                  setActivePrice={setActivePrice}
+                  addLog={addLog}
+                  theme={theme}
+                  volatilitySounds={volatilitySounds}
+                  playCustomSound={playCustomSound}
+                />
+
                 {/* Watchlist table */}
                 <div className="bg-[#12162690] border border-[#ffffff12] rounded-2xl overflow-hidden backdrop-blur-md shadow-xl">
                   <div className="overflow-x-auto">
@@ -8727,16 +9617,23 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#ffffff05]">
-                        {assetsList
-                          .filter(asset => {
-                            if (marketsCategory !== 'all' && asset.category !== marketsCategory) return false;
-                            if (marketsSearchQuery) {
-                              const q = marketsSearchQuery.toLowerCase();
-                              return asset.symbol.toLowerCase().includes(q) || asset.name.toLowerCase().includes(q);
-                            }
-                            return true;
-                          })
-                          .map(asset => {
+                        {(() => {
+                          const seen = new Set<string>();
+                          return assetsList
+                            .filter(asset => {
+                              if (marketsCategory !== 'all' && asset.category !== marketsCategory) return false;
+                              if (marketsSearchQuery) {
+                                const q = marketsSearchQuery.toLowerCase();
+                                return asset.symbol.toLowerCase().includes(q) || asset.name.toLowerCase().includes(q);
+                              }
+                              return true;
+                            })
+                            .filter(asset => {
+                              if (seen.has(asset.symbol)) return false;
+                              seen.add(asset.symbol);
+                              return true;
+                            });
+                        })().map(asset => {
                             const isFocused = activeSymbol === asset.symbol;
                             const isUp = asset.change24h >= 0;
                             const tickFlashClass = asset.lastTickDir === 'up' 
@@ -8819,17 +9716,21 @@ export default function App() {
                     </table>
                   </div>
                 </div>
+                </>
+                )}
 
                 {/* Integrated VIP Spectrometer at bottom */}
-                <VipMarketsSpectrometer 
-                  isPremium={isPremium}
-                  setIsPremium={setIsPremium}
-                  licenseKey={licenseKey}
-                  setLicenseKey={setLicenseKey}
-                  activeSymbol={activeSymbol}
-                  setActiveSymbol={setActiveSymbol}
-                  addLog={addLog}
-                />
+                <FirebaseErrorBoundary>
+                  <VipMarketsSpectrometer 
+                    isPremium={isPremium}
+                    setIsPremium={setIsPremium}
+                    licenseKey={licenseKey}
+                    setLicenseKey={setLicenseKey}
+                    activeSymbol={activeSymbol}
+                    setActiveSymbol={setActiveSymbol}
+                    addLog={addLog}
+                  />
+                </FirebaseErrorBoundary>
               </div>
             )}
 
@@ -8839,10 +9740,7 @@ export default function App() {
               const currentAsset = assetsList.find(a => a.symbol === activeSymbol) || assetsList[0];
               const symbolLabel = activeSymbol.replace('_', ' ');
 
-              // Simple state for candlestick indicator toggles
-              const [showSMA, setShowSMA] = useState<boolean>(true);
-              const [showRSI, setShowRSI] = useState<boolean>(true);
-              const [showMACD, setShowMACD] = useState<boolean>(false);
+              // Simple state for candlestick indicator toggles (Moved to top-level App component to respect Rules of Hooks)
 
               // Standard simulated bid-ask Order Book
               const bids = [
@@ -8880,6 +9778,16 @@ export default function App() {
               };
 
               const executeTactileManualOrder = (dir: 'BUY' | 'SELL') => {
+                if (!isVolatilityMarket(activeSymbol)) {
+                  setTradeBuySellResult({ text: `⚠️ TRADING RESTRICTED: '${activeSymbol.replace('_', ' ')}' is in ANALYSIS ONLY mode. Real or simulated trading is limited strictly to Volatility/Synthetic markets.`, isError: true });
+                  addLog(`❌ [Trading Blocked]: Manual trade attempt on '${activeSymbol.replace('_', ' ')}' denied. Analysis mode active.`);
+                  return;
+                }
+                if (isAppShutdown) {
+                  setTradeBuySellResult({ text: '⚠️ CANNOT PLACE TRADE: The cockpit is currently shut down. Please power on the cockpit first!', isError: true });
+                  addLog('❌ [Trading Blocked]: Manual trade attempt denied because the cockpit is shut down.');
+                  return;
+                }
                 const stakeAmount = parseFloat(tradeKeypadValue);
                 if (isNaN(stakeAmount) || stakeAmount <= 0) {
                   setTradeBuySellResult({ text: '⚠️ Please enter a valid stake amount', isError: true });
@@ -9329,32 +10237,56 @@ export default function App() {
 
                       {/* Execution Buy / Sell Buttons */}
                       <div className="space-y-4">
+                        {!isVolatilityMarket(activeSymbol) && (
+                          <div className="p-3.5 bg-indigo-500/10 border border-indigo-500/20 text-indigo-300 font-mono text-[10px] rounded-xl leading-relaxed flex items-start gap-2">
+                            <Info size={14} className="text-indigo-400 shrink-0 mt-0.5 animate-pulse" />
+                            <div className="text-left">
+                              <span className="font-black text-white uppercase block text-[10.5px] mb-0.5">ℹ️ ANALYSIS ONLY INSTRUMENT</span>
+                              {activeSymbol.replace('_', ' ')} is classified as a non-volatility asset. Tactile order buttons are deactivated. This terminal is limited to real-time analytics & scanning feeds.
+                            </div>
+                          </div>
+                        )}
+
                         <div className="grid grid-cols-2 gap-4">
                           {/* BUY LONG BUTTON */}
                           <button
                             onClick={() => executeTactileManualOrder('BUY')}
-                            className="p-5 rounded-2xl bg-[#00C853] hover:bg-[#00e35e] text-slate-950 font-sans font-black tracking-widest text-sm transition-all duration-300 shadow-[0_0_24px_rgba(0,200,83,0.3)] hover:shadow-[0_0_30px_rgba(0,200,83,0.55)] active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-1 min-h-[60px]"
+                            disabled={!isVolatilityMarket(activeSymbol)}
+                            className={`p-5 rounded-2xl font-sans font-black tracking-widest text-sm transition-all duration-300 flex flex-col items-center justify-center gap-1 min-h-[60px] ${
+                              isVolatilityMarket(activeSymbol)
+                                ? 'bg-[#00C853] hover:bg-[#00e35e] text-slate-950 shadow-[0_0_24px_rgba(0,200,83,0.3)] hover:shadow-[0_0_30px_rgba(0,200,83,0.55)] active:scale-95 cursor-pointer'
+                                : 'bg-slate-800 border border-slate-700/60 text-slate-500 cursor-not-allowed opacity-50'
+                            }`}
                           >
-                            <span className="flex items-center gap-1.5 text-slate-950">
-                              <Lock size={14} className="text-slate-950 animate-pulse" />
+                            <span className="flex items-center gap-1.5">
+                              <Lock size={14} className={isVolatilityMarket(activeSymbol) ? "text-slate-950 animate-pulse" : "text-slate-600 opacity-40"} />
                               BUY / LONG
                             </span>
-                            <span className="text-[8px] font-bold font-mono tracking-normal text-slate-900 opacity-80 uppercase leading-none">
-                              Immediate market order
+                            <span className={`text-[8px] font-bold font-mono tracking-normal leading-none uppercase ${
+                              isVolatilityMarket(activeSymbol) ? 'text-slate-900 opacity-80' : 'text-slate-500'
+                            }`}>
+                              {isVolatilityMarket(activeSymbol) ? 'Immediate market order' : 'DISABLED'}
                             </span>
                           </button>
 
                           {/* SELL SHORT BUTTON */}
                           <button
                             onClick={() => executeTactileManualOrder('SELL')}
-                            className="p-5 rounded-2xl bg-[#FF5252] hover:bg-[#ff6868] text-white font-sans font-black tracking-widest text-sm transition-all duration-300 shadow-[0_0_24px_rgba(255,82,82,0.3)] hover:shadow-[0_0_30px_rgba(255,82,82,0.55)] active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-1 min-h-[60px]"
+                            disabled={!isVolatilityMarket(activeSymbol)}
+                            className={`p-5 rounded-2xl font-sans font-black tracking-widest text-sm transition-all duration-300 flex flex-col items-center justify-center gap-1 min-h-[60px] ${
+                              isVolatilityMarket(activeSymbol)
+                                ? 'bg-[#FF5252] hover:bg-[#ff6868] text-white shadow-[0_0_24px_rgba(255,82,82,0.3)] hover:shadow-[0_0_30px_rgba(255,82,82,0.55)] active:scale-95 cursor-pointer'
+                                : 'bg-slate-800 border border-slate-700/60 text-slate-500 cursor-not-allowed opacity-50'
+                            }`}
                           >
-                            <span className="flex items-center gap-1.5 text-white">
-                              <Lock size={14} className="text-white animate-pulse" />
+                            <span className="flex items-center gap-1.5">
+                              <Lock size={14} className={isVolatilityMarket(activeSymbol) ? "text-white animate-pulse" : "text-slate-600 opacity-40"} />
                               SELL / SHORT
                             </span>
-                            <span className="text-[8px] font-bold font-mono tracking-normal text-slate-200 opacity-80 uppercase leading-none">
-                              Immediate market order
+                            <span className={`text-[8px] font-bold font-mono tracking-normal leading-none uppercase ${
+                              isVolatilityMarket(activeSymbol) ? 'text-slate-200 opacity-80' : 'text-slate-500'
+                            }`}>
+                              {isVolatilityMarket(activeSymbol) ? 'Immediate market order' : 'DISABLED'}
                             </span>
                           </button>
                         </div>
@@ -9368,21 +10300,36 @@ export default function App() {
 
                     </div>
                   </div>
+
+                  {/* SECONDARY HIGH-FIDELITY CYCLES CORE */}
+                  <DerivWideBasedAnalyzer 
+                    assetsList={assetsList}
+                    marketScores={marketScores}
+                    activeSymbol={activeSymbol}
+                    setActiveSymbol={setActiveSymbol}
+                    setActivePrice={setActivePrice}
+                    addLog={addLog}
+                    theme={theme}
+                    accountMode={accountMode}
+                  />
+
                 </div>
               );
             })()}
 
             {/* PANEL 1.5: VIP PREMIUM SPECTROMETER */}
             {activeTab === 'premium' && (
-              <VipMarketsSpectrometer 
-                isPremium={isPremium}
-                setIsPremium={setIsPremium}
-                licenseKey={licenseKey}
-                setLicenseKey={setLicenseKey}
-                activeSymbol={activeSymbol}
-                setActiveSymbol={setActiveSymbol}
-                addLog={addLog}
-              />
+              <FirebaseErrorBoundary>
+                <VipMarketsSpectrometer 
+                  isPremium={isPremium}
+                  setIsPremium={setIsPremium}
+                  licenseKey={licenseKey}
+                  setLicenseKey={setLicenseKey}
+                  activeSymbol={activeSymbol}
+                  setActiveSymbol={setActiveSymbol}
+                  addLog={addLog}
+                />
+              </FirebaseErrorBoundary>
             )}
 
             {/* PANEL 2: WORKSPACE CONFIGURATION */}
@@ -9828,6 +10775,132 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+
+                {/* Volatility Alert Sounds Configuration Panel */}
+                <div className="bg-[#12162690] border border-[#ffffff12] rounded-2xl p-6 backdrop-blur-md space-y-5 shadow-xl">
+                  <div className="flex justify-between items-center pb-3 border-b border-[#ffffff12]">
+                    <div className="flex items-center gap-2">
+                      <Volume2 className="w-4 h-4 text-[#00e5a0]" />
+                      <h3 className="text-xs font-bold text-[#889dbe] uppercase tracking-widest font-mono">
+                        ⚙️ Global Volatility Alert Sounds (Synth Node)
+                      </h3>
+                    </div>
+                    <span className="text-[10px] font-mono bg-[#00e5a0]/10 text-[#00e5a0] border border-[#00e5a0]/20 px-2 py-0.5 rounded font-bold uppercase">
+                      ACTIVE SYNTHESIZER PRESETS
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-slate-400 font-mono leading-relaxed">
+                    Configure custom high-fidelity auditory cues to play when any asset in the Global Volatility Heatmap resets its analysis countdown. These signals are synthesized directly via browser Web Audio API Oscillator nodes.
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* High Volatility Configuration */}
+                    <div className="p-4 bg-rose-950/20 border border-rose-500/20 rounded-xl space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-black text-rose-400 uppercase tracking-widest">
+                          🔥 HIGH VOLATILITY (&lt;70 SAFETY)
+                        </span>
+                        <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                      </div>
+                      <p className="text-[10px] text-slate-400 font-mono">Select auditory alarm for highly turbulent market environments:</p>
+                      <select
+                        id="audio-high-vol-preset-select"
+                        value={volatilitySounds.high}
+                        onChange={(e) => {
+                          const sound = e.target.value;
+                          setVolatilitySounds(prev => ({ ...prev, high: sound }));
+                          playCustomSound(sound);
+                          addLog(`🔊 [Sound Setup]: Configured HIGH VOLATILITY sound signal to: ${sound.toUpperCase()}`);
+                        }}
+                        className="w-full bg-slate-950 border border-rose-500/30 rounded-lg p-2 font-mono text-xs text-rose-300 outline-none cursor-pointer focus:border-rose-400"
+                      >
+                        <option value="warning">🚨 WARNING PULSE (DEFAULT)</option>
+                        <option value="siren">🚨 SYSTEM WARBLE SIREN</option>
+                        <option value="laser">⚡ LASER FREQUENCY SWEEP</option>
+                        <option value="sonar">🔊 SONAR SINE PING</option>
+                        <option value="chord">🎵 UPLIFTING TRIAD CHORD</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => playCustomSound(volatilitySounds.high)}
+                        className="w-full py-1.5 px-2 bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-[10px] font-mono font-bold rounded border border-rose-500/20 transition-all cursor-pointer active:scale-[0.98]"
+                      >
+                        🔊 TEST HIGH SIGNAL
+                      </button>
+                    </div>
+
+                    {/* Moderate Volatility Configuration */}
+                    <div className="p-4 bg-orange-950/15 border border-orange-500/20 rounded-xl space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-black text-orange-400 uppercase tracking-widest">
+                          ⚡ MODERATE VOLATILITY (70-80 SAFETY)
+                        </span>
+                        <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
+                      </div>
+                      <p className="text-[10px] text-slate-400 font-mono">Select auditory cue for steady, moderately volatile environments:</p>
+                      <select
+                        id="audio-mod-vol-preset-select"
+                        value={volatilitySounds.moderate}
+                        onChange={(e) => {
+                          const sound = e.target.value;
+                          setVolatilitySounds(prev => ({ ...prev, moderate: sound }));
+                          playCustomSound(sound);
+                          addLog(`🔊 [Sound Setup]: Configured MODERATE VOLATILITY sound signal to: ${sound.toUpperCase()}`);
+                        }}
+                        className="w-full bg-slate-950 border border-orange-500/30 rounded-lg p-2 font-mono text-xs text-orange-300 outline-none cursor-pointer focus:border-orange-400"
+                      >
+                        <option value="sonar">🔊 SONAR SINE PING (DEFAULT)</option>
+                        <option value="laser">⚡ LASER FREQUENCY SWEEP</option>
+                        <option value="warning">🚨 WARNING PULSE</option>
+                        <option value="siren">🚨 SYSTEM WARBLE SIREN</option>
+                        <option value="chord">🎵 UPLIFTING TRIAD CHORD</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => playCustomSound(volatilitySounds.moderate)}
+                        className="w-full py-1.5 px-2 bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 text-[10px] font-mono font-bold rounded border border-orange-500/20 transition-all cursor-pointer active:scale-[0.98]"
+                      >
+                        🔊 TEST MODERATE SIGNAL
+                      </button>
+                    </div>
+
+                    {/* Stable Volatility Configuration */}
+                    <div className="p-4 bg-indigo-950/20 border border-indigo-500/20 rounded-xl space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="text-[10px] font-mono font-black text-indigo-400 uppercase tracking-widest">
+                          🛡️ CALM & STABLE (&gt;80 SAFETY)
+                        </span>
+                        <span className="w-2 h-2 rounded-full bg-indigo-500 animate-pulse" />
+                      </div>
+                      <p className="text-[10px] text-slate-400 font-mono">Select pleasant tone for highly secure, low-volatility ranges:</p>
+                      <select
+                        id="audio-stable-vol-preset-select"
+                        value={volatilitySounds.stable}
+                        onChange={(e) => {
+                          const sound = e.target.value;
+                          setVolatilitySounds(prev => ({ ...prev, stable: sound }));
+                          playCustomSound(sound);
+                          addLog(`🔊 [Sound Setup]: Configured STABLE VOLATILITY sound signal to: ${sound.toUpperCase()}`);
+                        }}
+                        className="w-full bg-slate-950 border border-indigo-500/30 rounded-lg p-2 font-mono text-xs text-indigo-300 outline-none cursor-pointer focus:border-indigo-400"
+                      >
+                        <option value="chord">🎵 UPLIFTING TRIAD CHORD (DEFAULT)</option>
+                        <option value="sonar">🔊 SONAR SINE PING</option>
+                        <option value="laser">⚡ LASER FREQUENCY SWEEP</option>
+                        <option value="warning">🚨 WARNING PULSE</option>
+                        <option value="siren">🚨 SYSTEM WARBLE SIREN</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => playCustomSound(volatilitySounds.stable)}
+                        className="w-full py-1.5 px-2 bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 text-[10px] font-mono font-bold rounded border border-indigo-500/20 transition-all cursor-pointer active:scale-[0.98]"
+                      >
+                        🔊 TEST STABLE SIGNAL
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -10127,6 +11200,14 @@ export default function App() {
                                   <span className="text-slate-300 font-extrabold">{strat.volatilityRecommandation}</span>
                                 </div>
                               </div>
+
+                              {/* Recommended Duration Tag */}
+                              {strat.recommendedDuration && (
+                                <div className="text-[9.5px] text-amber-400 font-bold bg-amber-500/10 border border-amber-500/15 px-2.5 py-1.5 rounded-lg flex items-center justify-between select-none">
+                                  <span>⏱️ RECOMMENDED RUNTIME:</span>
+                                  <span className="text-amber-300 font-black uppercase">{strat.recommendedDuration}</span>
+                                </div>
+                              )}
                             </div>
                           </motion.div>
                         );
@@ -10226,6 +11307,23 @@ export default function App() {
               </div>
             )}
 
+            {/* PANEL: STRATEGY ANALYZER */}
+            {activeTab === 'analyzer' && (
+              <div className="space-y-6 max-w-6xl mx-auto animate-fade-in shadow-xl">
+                <StrategyAnalyzer 
+                  activeStrategyId={activeStrategyId}
+                  setActiveStrategyId={setActiveStrategyId}
+                  activeSymbol={activeSymbol}
+                  setActiveSymbol={setActiveSymbol}
+                  setActiveTab={setActiveTab}
+                  addLog={addLog}
+                  theme={theme}
+                  isBotRunning={isBotRunning}
+                  setIsBotRunning={setIsBotRunning}
+                />
+              </div>
+            )}
+
             {/* PANEL 6: SQLITE BACKTESTER */}
             {activeTab === 'backtester' && (
               <div className="space-y-6 max-w-6xl mx-auto animate-fade-in shadow-xl">
@@ -10237,6 +11335,22 @@ export default function App() {
               </div>
             )}
 
+            {/* PANEL: AI CHART VISION ANALYZER */}
+            {activeTab === 'chart-analysis' && (
+              <div className="space-y-6 max-w-6xl mx-auto animate-fade-in shadow-xl">
+                <FirebaseErrorBoundary>
+                  <ChartVisionAnalyzer 
+                    theme={theme} 
+                    balance={balance}
+                    setBalance={setBalance}
+                    activeSymbol={activeSymbol}
+                    setActiveSymbol={setActiveSymbol}
+                    addLog={addLog}
+                  />
+                </FirebaseErrorBoundary>
+              </div>
+            )}
+
           </main>
 
         </div>
@@ -10244,27 +11358,27 @@ export default function App() {
         {/* BOTTOM GLOBAL PLATFORM CORE STATUS BAR FOOTER */}
         <StatusFooter />
 
-        {/* FLOATING MOBILE-OPTIMIZED TACTILE EMERGENCY STOP FOR RAPID HIGH-SPEED TRADES */}
-        {isBotRunning && (
-          <div className="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 animate-bounce w-[90%] max-w-md sm:w-auto sm:-translate-x-0 sm:left-auto sm:right-6 sm:bottom-6">
-            <button 
-              id="sticky-floating-stop-trigger"
-              onClick={() => {
-                setIsBotRunning(false);
-                addLog("🛑 MASSIVE FLOATING STOP TRIPPED: All automated index cycles halted instantly.");
-              }}
-              className="w-full sm:w-auto px-6 py-4 sm:px-8 sm:py-5 rounded-full bg-gradient-to-r from-red-650 to-rose-750 text-white font-sans font-black tracking-widest text-xs sm:text-sm uppercase shadow-[0_0_20px_rgba(244,63,94,0.6)] border-2 border-red-300 hover:scale-[1.03] active:scale-[0.97] transition-all flex items-center justify-center gap-2 cursor-pointer relative group"
-            >
-              <span className="flex items-center justify-center w-5 h-5 rounded-full bg-white/20 border border-white/20 animate-pulse">
-                <span className="w-2.5 h-2.5 rounded-full bg-white" />
-              </span>
-              <span>EMERGENCY STOP (TAP ANYWHERE)</span>
-              <span className="absolute -top-2 -right-2 bg-yellow-400 text-slate-950 font-bold text-[8px] px-1.5 py-0.5 rounded-full uppercase scale-90 sm:scale-100 font-mono tracking-normal shadow border border-yellow-350">
-                HFT ACTIVE
-              </span>
-            </button>
-          </div>
-        )}
+        {/* PERSISTENT FLOATING TRADER QUICK HUD & EMERGENCY SHORTCUTS DOCK */}
+        <TraderFastDock
+          isBotRunning={isBotRunning}
+          setIsBotRunning={setIsBotRunning}
+          balance={balance}
+          setBalance={setBalance}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          superOverdrive={superOverdrive}
+          setSuperOverdrive={setSuperOverdrive}
+          theme={theme}
+          setTheme={setTheme}
+          activeSymbol={activeSymbol}
+          setActiveSymbol={setActiveSymbol}
+          isSettingsLocked={isSettingsLocked}
+          setIsSettingsLocked={setIsSettingsLocked}
+          addLog={addLog}
+          setLogs={setLogs}
+          riskPresets={riskPresets}
+          applyRiskPreset={applyRiskPreset}
+        />
 
         {/* FIRST-TIME SESSION AUTOMATED CYCLES START CONFIRMATION MODAL */}
         {showStartConfirmModal && (

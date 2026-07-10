@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { ShieldAlert } from 'lucide-react';
 
-export default function StatusFooter() {
+function StatusFooter() {
   return (
     <footer 
       id="status-bar-container" 
@@ -33,3 +33,5 @@ export default function StatusFooter() {
     </footer>
   );
 }
+
+export default memo(StatusFooter);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Sparkles, TrendingUp, TrendingDown, Target, Zap, CheckCircle } from 'lucide-react';
+import { Shield, Sparkles, TrendingUp, TrendingDown, Target, Zap, CheckCircle, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface OptionSignal {
   id: string;
@@ -22,6 +22,8 @@ interface DerivOptionsSignalScannerProps {
   derivTradeType: string;
   setDerivTradeType: (type: string) => void;
   theme?: 'dark' | 'light' | 'batman';
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export default function DerivOptionsSignalScanner({
@@ -31,7 +33,13 @@ export default function DerivOptionsSignalScanner({
   derivTradeType,
   setDerivTradeType,
   theme = 'batman',
+  isMinimized,
+  onMinimizeToggle,
 }: DerivOptionsSignalScannerProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   const [signals, setSignals] = useState<OptionSignal[]>([]);
   const [isScanning, setIsScanning] = useState<boolean>(false);
 
@@ -181,19 +189,30 @@ export default function DerivOptionsSignalScanner({
 
       {/* Header bar */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#ffffff08] pb-4 mb-4">
-        <div className="space-y-1 text-left">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-[#e2b93c]/10 border border-[#e2b93c]/20 text-[#e2b93c] text-[9px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
-              <Zap size={10} />
-              REAL-TIME SIGNAL GENERATOR
-            </span>
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
-              DERIV OPTIONS INTEGRATED FLOWS
-            </span>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div className="space-y-1 text-left">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#e2b93c]/10 border border-[#e2b93c]/20 text-[#e2b93c] text-[9px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
+                <Zap size={10} />
+                REAL-TIME SIGNAL GENERATOR
+              </span>
+              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
+                DERIV OPTIONS INTEGRATED FLOWS
+              </span>
+            </div>
+            <h4 className={`text-xs font-mono font-black ${blockHeaderColor} uppercase tracking-widest flex items-center gap-2`}>
+              🌐 DERIV OPTIONS TRADE SCANNER & ENTRY FINDER
+            </h4>
           </div>
-          <h4 className={`text-xs font-mono font-black ${blockHeaderColor} uppercase tracking-widest flex items-center gap-2`}>
-            🌐 DERIV OPTIONS TRADE SCANNER & ENTRY FINDER
-          </h4>
         </div>
 
         <div className="flex items-center gap-2 font-mono text-[10px]">
@@ -204,8 +223,10 @@ export default function DerivOptionsSignalScanner({
         </div>
       </div>
 
-      {/* Live Options Signal Ticker Row */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {!isWidgetMinimized && (
+        <>
+          {/* Live Options Signal Ticker Row */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {signals.map((sig) => {
           const isCurrentSym = activeSymbol === sig.symbol;
           const isCurrentContract = derivTradeType === sig.contractType;
@@ -291,6 +312,8 @@ export default function DerivOptionsSignalScanner({
         <CheckCircle size={11} className="text-emerald-400 shrink-0" />
         <span>Click <strong>LOAD OPTION</strong> to immediately switch the platform's active Volatility instrument and options contract rules dynamically!</span>
       </div>
+      </>
+      )}
     </div>
   );
 }

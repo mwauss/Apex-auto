@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   AreaChart, Area, BarChart, Bar, LineChart, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -69,6 +69,14 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
   const [timeframe, setTimeframe] = useState<'hourly' | 'daily'>('daily');
   const [chartType, setChartType] = useState<'area' | 'bar' | 'line'>('area');
   const [dataSource, setDataSource] = useState<'live' | 'simulation'>('simulation');
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (notice) {
+      const timer = setTimeout(() => setNotice(null), 3500);
+      return () => clearTimeout(timer);
+    }
+  }, [notice]);
 
   // Dynamically group live journal entries if chosen
   const liveChartData = useMemo(() => {
@@ -252,12 +260,19 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
   return (
     <div 
       id="titan-daily-profit-recharts" 
-      className={`p-5 rounded-2xl border transition-all duration-300 animate-fade-in ${
+      className={`relative p-5 rounded-2xl border transition-all duration-300 animate-fade-in ${
         theme === 'light'
           ? 'bg-white border-slate-200 shadow-md text-slate-800'
           : 'bg-[#12162690] border-[#ffffff12] backdrop-blur-md text-[#e3e6ed]'
       }`}
     >
+      {/* Dynamic Non-blocking Notice Banner */}
+      {notice && (
+        <div className="absolute top-4 left-4 right-4 z-50 p-3 bg-rose-500/10 border border-rose-500/30 text-rose-400 font-mono text-[10.5px] rounded-xl flex items-center gap-2 shadow-lg animate-fadeIn">
+          <span className="w-1.5 h-1.5 bg-rose-400 rounded-full animate-ping shrink-0" />
+          <span>{notice}</span>
+        </div>
+      )}
       {/* HEADER SECTION */}
       <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between pb-4 mb-4 border-b border-[#ffffff10] dark:border-slate-200/10 gap-4">
         <div className="flex items-center gap-2">
@@ -291,7 +306,7 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
             <button
               onClick={() => {
                 if (journals.length === 0) {
-                  alert("No trades recorded in current session. Active live bot first or view Simulated Historical Ledger.");
+                  setNotice("No trades recorded in current session. Activate live bot first or view Simulated Historical Ledger.");
                   return;
                 }
                 setDataSource('live');
@@ -435,7 +450,7 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
       <div className="w-full bg-slate-950/70 rounded-xl border border-slate-900/80 p-3 h-72 sm:h-80 relative">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === 'area' ? (
-            <AreaChart data={activeData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+            <AreaChart data={activeData as any} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
               <defs>
                 <linearGradient id="colorProfit" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="5%" stopColor={colors.gain} stopOpacity={0.3} />
@@ -482,7 +497,7 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
               />
             </AreaChart>
           ) : chartType === 'bar' ? (
-            <BarChart data={activeData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+            <BarChart data={activeData as any} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} />
               <XAxis 
                 dataKey={timeframe === 'hourly' ? 'time' : 'date'} 
@@ -516,7 +531,7 @@ export default function DailyProfitChart({ journals, theme }: DailyProfitChartPr
               </Bar>
             </BarChart>
           ) : (
-            <LineChart data={activeData} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
+            <LineChart data={activeData as any} margin={{ top: 10, right: 10, left: -25, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" stroke={colors.grid} />
               <XAxis 
                 dataKey={timeframe === 'hourly' ? 'time' : 'date'} 

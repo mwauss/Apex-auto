@@ -1,5 +1,5 @@
-import React from 'react';
-import { Zap, DollarSign, Award, Target, TrendingUp, HelpCircle, Lock } from 'lucide-react';
+import React, { memo } from 'react';
+import { Zap, DollarSign, Award, Target, TrendingUp, HelpCircle, Lock, Power } from 'lucide-react';
 
 interface KeyMetricsProps {
   balance: number;
@@ -22,9 +22,12 @@ interface KeyMetricsProps {
   handleEarlyClaimProfit?: () => void;
   setIsHoveringClaim?: (isHovering: boolean) => void;
   pendingStakeSizing?: number | null;
+  isAppShutdown?: boolean;
+  onToggleAppShutdown?: (shutdown: boolean) => void;
+  onToggleBot?: () => void;
 }
 
-export default function KeyMetrics({
+function KeyMetrics({
   balance,
   cycleTargetProfitPct,
   currentProgressPct,
@@ -45,6 +48,9 @@ export default function KeyMetrics({
   handleEarlyClaimProfit,
   setIsHoveringClaim,
   pendingStakeSizing = null,
+  isAppShutdown = false,
+  onToggleAppShutdown,
+  onToggleBot,
 }: KeyMetricsProps) {
   // Target USD value
   const targetUSD = stakeSizing * (cycleTargetProfitPct / 100);
@@ -69,7 +75,7 @@ export default function KeyMetrics({
   const increasePct = Math.round((multiplierStage - 1.0) * 100);
 
   return (
-    <div id="key-metrics-grid" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+    <div id="key-metrics-grid" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
       
       {/* CARD 1: CAPITAL BALANCE */}
       <div className="bg-[#12162690] border border-[#ffffff12] p-5 rounded-2xl backdrop-blur-md relative overflow-hidden group hover:border-[#00e5a0]/40 transition-colors">
@@ -287,6 +293,69 @@ export default function KeyMetrics({
         </div>
       </div>
 
+      {/* CARD 6: COCKPIT CONTROL & SHUTDOWN */}
+      <div className="bg-[#12162690] border border-[#ffffff12] p-5 rounded-2xl backdrop-blur-md relative overflow-hidden group hover:border-rose-500/40 transition-colors flex flex-col justify-between">
+        <div className="absolute top-0 right-0 w-24 h-24 bg-rose-500 opacity-[0.02] rounded-full blur-2xl group-hover:opacity-[0.04] transition-opacity" />
+        <div className="space-y-2">
+          <div className="flex justify-between items-start mb-1">
+            <span className="text-xs font-bold text-[#889dbe] uppercase tracking-wider block font-mono">COCKPIT ENGINE</span>
+            <span className={`text-[10px] font-bold font-mono px-1.5 py-0.5 rounded uppercase ${isAppShutdown ? 'bg-rose-500/10 text-rose-450 animate-pulse border border-rose-500/25' : 'bg-[#00e5a0]/10 text-[#00e5a0]'}`}>
+              {isAppShutdown ? 'SHUTDOWN' : 'OPERATIONAL'}
+            </span>
+          </div>
+          <div className="text-sm font-bold text-slate-100 uppercase tracking-wider font-mono my-1 tracking-tight flex items-center gap-1.5 leading-none">
+            <Power size={14} className={isAppShutdown ? "text-rose-500" : "text-[#00e5a0] animate-pulse"} /> 
+            <span>{isAppShutdown ? "OFFLINE LOCK" : "SYSTEM ARMED"}</span>
+          </div>
+          
+          {/* Autopilot Button Toggle */}
+          <div className="pt-1.5">
+            <button
+              id="keymetrics-toggle-autopilot"
+              type="button"
+              disabled={isAppShutdown}
+              onClick={onToggleBot}
+              className={`w-full py-2 px-2.5 rounded-xl border font-mono text-[9px] font-black uppercase flex items-center justify-between transition-all ${
+                isAppShutdown
+                  ? 'bg-slate-900/40 border-slate-950 text-slate-500 opacity-50 cursor-not-allowed'
+                  : isBotRunning
+                    ? 'bg-red-500/15 border-red-500/50 hover:bg-red-500/25 text-red-400 cursor-pointer shadow-[0_0_8px_rgba(239,68,68,0.15)] active:scale-95'
+                    : 'bg-[#00e5a0]/15 border-[#00e5a0]/50 hover:bg-[#00e5a0]/25 text-[#00e5a0] cursor-pointer active:scale-95'
+              }`}
+              title={isAppShutdown ? "Autopilot disabled during cockpit shutdown" : isBotRunning ? "Stop Active Autopilot execution" : "Activate Autopilot execution"}
+            >
+              <span>🤖 AUTOPILOT</span>
+              <span>{isBotRunning ? '● ACTIVE' : '○ STANDBY'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Shutdown Button */}
+        <div className="mt-4 border-t border-slate-800/60 pt-3">
+          <button
+            id="keymetrics-terminate-cockpit"
+            type="button"
+            onClick={() => onToggleAppShutdown?.(!isAppShutdown)}
+            className={`w-full py-2 px-2 rounded-xl border font-mono font-black tracking-normal uppercase text-[9px] cursor-pointer flex items-center justify-between transition-all ${
+              isAppShutdown
+                ? 'bg-[#00e5a0]/10 border-[#00e5a0]/40 hover:bg-[#00e5a0]/20 text-[#00e5a0] shadow-[0_0_10px_rgba(0,229,160,0.15)] hover:scale-[1.01] active:scale-[0.98]'
+                : 'bg-rose-500/10 border-rose-500/40 hover:bg-rose-500/20 text-rose-350 hover:scale-[1.01] active:scale-[0.98]'
+            }`}
+            title={isAppShutdown ? "De-terminate and power on the cockpit" : "Shutdown and power off the cockpit"}
+          >
+            <div className="flex items-center gap-1">
+              <span className={`inline-block w-2 h-2 rounded-full ${isAppShutdown ? 'bg-rose-500' : 'bg-emerald-400 animate-pulse'}`} />
+              <span>{isAppShutdown ? '🔌 RE-IGNITE' : '🔌 SHUTDOWN'}</span>
+            </div>
+            <div className="font-extrabold text-[10px]">
+              {isAppShutdown ? 'OFFLINE' : 'ONLINE'}
+            </div>
+          </button>
+        </div>
+      </div>
+
     </div>
   );
 }
+
+export default memo(KeyMetrics);

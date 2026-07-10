@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Sparkles, TrendingUp, Zap, HelpCircle, AlertTriangle, ShieldCheck, CheckCircle } from 'lucide-react';
+import { Shield, Sparkles, TrendingUp, Zap, HelpCircle, AlertTriangle, ShieldCheck, CheckCircle, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface Under7DerivAnalyzerProps {
   activeSymbol: string;
@@ -8,6 +8,8 @@ interface Under7DerivAnalyzerProps {
   setActiveStrategyId?: (id: string) => void;
   setSuperOverdrive?: (enabled: boolean) => void;
   setHftSpeedMs?: (speed: number) => void;
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export default function Under7DerivAnalyzer({
@@ -17,7 +19,13 @@ export default function Under7DerivAnalyzer({
   setActiveStrategyId,
   setSuperOverdrive,
   setHftSpeedMs,
+  isMinimized,
+  onMinimizeToggle,
 }: Under7DerivAnalyzerProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   // Analytical state parameters
   const [under7Pct, setUnder7Pct] = useState<number>(69.8);
   const [clusterHazard, setClusterHazard] = useState<number>(24.5); // sum of 7, 8, 9
@@ -117,19 +125,30 @@ export default function Under7DerivAnalyzer({
       
       {/* HEADER SECTION */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#ffffff08] pb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-[#e2b93c]/15 border border-[#e2b93c]/35 text-[#e2b93c] text-[8px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
-              <Sparkles size={10} />
-              DERIV CENTRAL PRO TUNING
-            </span>
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
-              Under 7 Analytical Core
-            </span>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#e2b93c]/15 border border-[#e2b93c]/35 text-[#e2b93c] text-[8px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
+                <Sparkles size={10} />
+                DERIV CENTRAL PRO TUNING
+              </span>
+              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
+                Under 7 Analytical Core
+              </span>
+            </div>
+            <h4 className="text-xs font-mono font-black text-white uppercase tracking-widest flex items-center gap-2">
+              📊 DERIV UNDER-7 ADVANCED QUALIFIER & SPECTROMETER
+            </h4>
           </div>
-          <h4 className="text-xs font-mono font-black text-white uppercase tracking-widest flex items-center gap-2">
-            📊 DERIV UNDER-7 ADVANCED QUALIFIER & SPECTROMETER
-          </h4>
         </div>
 
         <div className="flex gap-2">
@@ -169,7 +188,9 @@ export default function Under7DerivAnalyzer({
         </div>
       </div>
 
-      {/* THREE VALUE MAIN ANALYZER DASHBOARD */}
+      {!isWidgetMinimized && (
+        <>
+          {/* THREE VALUE MAIN ANALYZER DASHBOARD */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
         
         {/* Left Card: Main Win Probability */}
@@ -355,6 +376,8 @@ export default function Under7DerivAnalyzer({
         </div>
 
       </div>
+      </>
+      )}
 
     </div>
   );

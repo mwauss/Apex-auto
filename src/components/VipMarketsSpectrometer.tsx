@@ -4,8 +4,8 @@ import {
   Activity, ArrowUpRight, Zap, RefreshCw, AlertCircle, Fingerprint, Coins,
   Smartphone, QrCode, DollarSign, Globe, Copy, Check, Calculator, ShieldCheck
 } from 'lucide-react';
-import { doc, updateDoc, serverTimestamp } from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { doc, serverTimestamp } from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType, firebaseService } from '../lib/firebase';
 
 interface VipMarketsSpectrometerProps {
   isPremium: boolean;
@@ -184,11 +184,14 @@ export default function VipMarketsSpectrometer({
     try {
       if (auth.currentUser) {
         const userRef = doc(db, 'users', auth.currentUser.uid);
-        await updateDoc(userRef, {
+        const success = await firebaseService.safeUpdateDoc(userRef, {
           isPremium: true,
           licenseKey: keyToUse,
           updatedAt: serverTimestamp()
         });
+        if (!success) {
+          throw new Error('Database write operation failed.');
+        }
       }
       
       setIsPremium(true);
@@ -199,7 +202,6 @@ export default function VipMarketsSpectrometer({
     } catch (err: any) {
       console.error(err);
       setActivationError('Database synchronization failed. Please check your network connection.');
-      handleFirestoreError(err, OperationType.UPDATE, `users/${auth.currentUser?.uid}`);
     } finally {
       setIsVerifying(false);
       setHandshakeStep(0);

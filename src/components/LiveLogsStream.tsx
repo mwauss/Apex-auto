@@ -1,12 +1,49 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { Terminal, Download, Copy, Search, Check } from 'lucide-react';
+
+// Circular Buffer data structure to maintain a fixed capacity array
+class CircularBuffer<T> {
+  private buffer: T[];
+  private capacity: number;
+  private head: number = 0;
+  private size: number = 0;
+
+  constructor(capacity: number) {
+    this.capacity = capacity;
+    this.buffer = new Array<T>(capacity);
+  }
+
+  push(item: T): void {
+    const index = (this.head + this.size) % this.capacity;
+    this.buffer[index] = item;
+    if (this.size < this.capacity) {
+      this.size++;
+    } else {
+      this.head = (this.head + 1) % this.capacity;
+    }
+  }
+
+  toArray(): T[] {
+    const result: T[] = [];
+    for (let i = 0; i < this.size; i++) {
+      result.push(this.buffer[(this.head + i) % this.capacity]);
+    }
+    return result;
+  }
+
+  clear(): void {
+    this.buffer = new Array<T>(this.capacity);
+    this.head = 0;
+    this.size = 0;
+  }
+}
 
 interface LiveLogsStreamProps {
   logs: string[];
   activeSymbol: string;
 }
 
-export default function LiveLogsStream({ logs, activeSymbol }: LiveLogsStreamProps) {
+function LiveLogsStream({ logs, activeSymbol }: LiveLogsStreamProps) {
   const [filter, setFilter] = useState<'ALL' | 'BUY' | 'SELL' | 'SYSTEM' | 'RECYCLE'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [copied, setCopied] = useState(false);
@@ -22,7 +59,13 @@ export default function LiveLogsStream({ logs, activeSymbol }: LiveLogsStreamPro
       `[${timestampStr}] [${activeSymbol}] [SUCCESS] [RECYCLE] 🎯 Take Profit threshold cleared safely! Cycle profits recycle ledger applied to balance successfully.`,
       `[${timestampStr}] [${activeSymbol}] [INFO] [SYSTEM] High Frequency Engine armed. Real-time Volatility data tick seeder pipelines fully synchronized.`,
     ];
-    return [...logs, ...mockSystemLogs];
+    
+    // Implement circular buffer storage strategy, capping the in-memory array to 500 entries
+    const buffer = new CircularBuffer<string>(500);
+    logs.forEach(log => buffer.push(log));
+    mockSystemLogs.forEach(log => buffer.push(log));
+    
+    return buffer.toArray();
   }, [logs, activeSymbol]);
 
   const filteredLogs = combinedLogs.filter(log => {
@@ -169,3 +212,5 @@ export default function LiveLogsStream({ logs, activeSymbol }: LiveLogsStreamPro
     </div>
   );
 }
+
+export default memo(LiveLogsStream);

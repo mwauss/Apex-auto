@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { BotStrategy, StrategyDetails } from '../types';
 import { Play, Square, Settings2, Shield, Flame, RotateCcw, Info } from 'lucide-react';
 
@@ -18,7 +18,7 @@ interface BotControlPanelProps {
   onResetAllStats: () => void;
 }
 
-export default function BotControlPanel({
+function BotControlPanel({
   isRunning,
   investmentAmount,
   onSetInvestmentAmount,
@@ -187,3 +187,5 @@ export default function BotControlPanel({
     </div>
   );
 }
+
+export default memo(BotControlPanel);

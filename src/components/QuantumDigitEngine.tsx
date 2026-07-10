@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Volume2, Sparkles, AlertTriangle, CheckCircle, HelpCircle, Activity, Globe, Info } from 'lucide-react';
+import { Volume2, Sparkles, AlertTriangle, CheckCircle, HelpCircle, Activity, Globe, Info, ChevronUp, ChevronDown } from 'lucide-react';
 import { STRATEGIES_REGISTRY, evaluateStrategyRules, StrategyConfig } from '../strategiesConfig';
 
 interface DigitRow {
@@ -15,21 +15,45 @@ interface QuantumDigitEngineProps {
   activeStrategyId?: string;
   setActiveStrategyId?: (id: string) => void;
   addLog?: (msg: string) => void;
+  autoStrategySwitch?: boolean;
+  setAutoStrategySwitch?: (val: boolean) => void;
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export default function QuantumDigitEngine({
   activeStrategyId: propActiveStrategyId,
   setActiveStrategyId: propSetActiveStrategyId,
-  addLog
+  addLog,
+  autoStrategySwitch: propAutoStrategySwitch,
+  setAutoStrategySwitch: propSetAutoStrategySwitch,
+  isMinimized,
+  onMinimizeToggle,
 }: QuantumDigitEngineProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   // Use local state if props are not provided
   const [localActiveId, setLocalActiveId] = useState('akapella-under7');
   const activeId = propActiveStrategyId !== undefined ? propActiveStrategyId : localActiveId;
   const setActiveId = propSetActiveStrategyId !== undefined ? propSetActiveStrategyId : setLocalActiveId;
 
+  const [localAutoSwitch, setLocalAutoSwitch] = useState(false);
+  const autoStrategySwitch = propAutoStrategySwitch !== undefined ? propAutoStrategySwitch : localAutoSwitch;
+  const setAutoStrategySwitch = propSetAutoStrategySwitch !== undefined ? propSetAutoStrategySwitch : setLocalAutoSwitch;
+
   const [soundOn, setSoundOn] = useState(true);
   const [vibeOn, setVibeOn] = useState(true);
   const [activeScan, setActiveScan] = useState(true);
+  const [syncSuccess, setSyncSuccess] = useState(false);
+
+  useEffect(() => {
+    if (syncSuccess) {
+      const timer = setTimeout(() => setSyncSuccess(false), 2500);
+      return () => clearTimeout(timer);
+    }
+  }, [syncSuccess]);
   
   // Strategy filtering tab: 'active' | 'akapella' | 'overunder' | 'matches'
   const [activeTabGroup, setActiveTabGroup] = useState<'active' | 'akapella' | 'overunder' | 'matches'>('active');
@@ -95,6 +119,32 @@ export default function QuantumDigitEngine({
     return () => clearInterval(timer);
   }, [activeScan]);
 
+  // Realtime Automatic Strategy Switcher loop
+  useEffect(() => {
+    if (!autoStrategySwitch || !activeScan) return;
+
+    let bestStrategyId = activeId;
+    let highestScore = -1;
+
+    for (const strat of STRATEGIES_REGISTRY) {
+      const evalRes = evaluateStrategyRules(strat.id, digitRowData);
+      if (evalRes.matchScore > highestScore) {
+        highestScore = evalRes.matchScore;
+        bestStrategyId = strat.id;
+      }
+    }
+
+    if (bestStrategyId !== activeId && highestScore >= 60) {
+      const bestStrat = STRATEGIES_REGISTRY.find(s => s.id === bestStrategyId);
+      if (bestStrat) {
+        setActiveId(bestStrategyId);
+        if (addLog) {
+          addLog(`🤖 [Auto Strategy Switcher]: Pivot to highest compliance asset model [${bestStrat.name}] (${highestScore}% Match).`);
+        }
+      }
+    }
+  }, [digitRowData, autoStrategySwitch, activeId, setActiveId, addLog, activeScan]);
+
   // Find active strategy details
   const activeStrategy = STRATEGIES_REGISTRY.find(s => s.id === activeId) || STRATEGIES_REGISTRY[0];
   
@@ -127,14 +177,25 @@ export default function QuantumDigitEngine({
       
       {/* SECTION TITLE & BUTTONS */}
       <div className="flex flex-col xl:flex-row justify-between items-start xl:items-center pb-3 border-b border-[#ffffff12] gap-3">
-        <div>
-          <h3 className="font-sans font-black text-slate-100 text-xs tracking-tight uppercase flex items-center gap-1.5">
-            <Activity className="w-3.5 h-3.5 text-[#00e5a0] animate-pulse" />
-            QUANTUM DIGIT CRITERIA SCANNER
-          </h3>
-          <span className="text-[10px] text-[#889dbe] tracking-widest uppercase block mt-1 font-mono font-bold">
-            All 16 Social Strategy Decks Governed by Rolling Ticks Frequencies
-          </span>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div>
+            <h3 className="font-sans font-black text-slate-100 text-xs tracking-tight uppercase flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-[#00e5a0] animate-pulse" />
+              QUANTUM DIGIT CRITERIA SCANNER
+            </h3>
+            <span className="text-[10px] text-[#889dbe] tracking-widest uppercase block mt-1 font-mono font-bold">
+              All 16 Social Strategy Decks Governed by Rolling Ticks Frequencies
+            </span>
+          </div>
         </div>
         
         {/* INTERACTIVE CONTROLLERS */}
@@ -169,11 +230,36 @@ export default function QuantumDigitEngine({
           >
             {activeScan ? 'DYNAMIC PULSE: ON' : 'PULSE PAUSED'}
           </button>
+
+          <button 
+            type="button"
+            onClick={() => {
+              const newVal = !autoStrategySwitch;
+              setAutoStrategySwitch(newVal);
+              if (addLog) {
+                addLog(newVal 
+                  ? `🤖 [Auto Strategy Switcher]: Enabled. The system will now automatically scan all strategies against the tick frequency matrix in real-time and switch to the best candidate.`
+                  : `🤖 [Auto Strategy Switcher]: Disabled. Active strategy will remain manually set.`
+                );
+              }
+            }}
+            className={`px-2.5 py-1 rounded font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              autoStrategySwitch 
+                ? 'bg-indigo-500 text-slate-950 font-extrabold shadow-sm shadow-indigo-500/20' 
+                : 'bg-[#101422] border border-[#ffffff05] text-slate-400'
+            }`}
+            title="When active, the bot scans all strategy compliance levels in real-time and automatically switches to the highest matching strategy."
+          >
+            <span className={`w-1.5 h-1.5 rounded-full ${autoStrategySwitch ? 'bg-slate-950 animate-ping' : 'bg-slate-500'}`} />
+            AUTO STRATEGY: {autoStrategySwitch ? 'ON' : 'OFF'}
+          </button>
         </div>
       </div>
 
-      {/* TWO COLUMN CONTENT PANEL */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {!isWidgetMinimized && (
+        <>
+          {/* TWO COLUMN CONTENT PANEL */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         
         {/* DIGIT OCCURRENCE FREQUENCY PANEL */}
         <div className="space-y-3">
@@ -328,9 +414,15 @@ export default function QuantumDigitEngine({
                     ))}
                   </div>
                   
-                  <div className="bg-[#05070e] rounded-lg p-2.5 border border-[#ffffff05] space-y-1 font-mono text-[9.5px] text-slate-350">
+                  <div className="bg-[#05070e] rounded-lg p-2.5 border border-[#ffffff05] space-y-1.5 font-mono text-[9.5px] text-slate-350">
                     <div>🎯 <strong className="text-indigo-400">ENTRY POINT TRIGGER:</strong> {activeStrategy.entryPointLabel}</div>
                     <div className="text-slate-500">• Recommended Asset: <span className="text-slate-300 font-bold">{activeStrategy.volatilityRecommandation}</span> | Stake Sizing: scale based on capital bounds.</div>
+                    {activeStrategy.recommendedDuration && (
+                      <div className="text-amber-400 mt-1 border-t border-white/[0.04] pt-1 flex items-center gap-1.5">
+                        <span className="animate-pulse text-[11px]">⏱️</span>
+                        <span><strong className="text-amber-500 font-extrabold uppercase text-[10px]">EXECUTION RUNTIME (DURATION):</strong> <span className="bg-amber-500/10 text-amber-300 px-2 py-0.5 rounded border border-amber-500/20 font-bold ml-1">{activeStrategy.recommendedDuration} ({activeStrategy.durationValue} {activeStrategy.durationUnit === 't' ? 'Ticks' : activeStrategy.durationUnit === 's' ? 'Seconds' : 'Minutes'})</span></span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -347,10 +439,19 @@ export default function QuantumDigitEngine({
                   </div>
                   <button 
                     type="button"
-                    onClick={() => alert(`Strategic preset ${activeStrategy.name} linked and injected into direct live seeder pipeline successfully.`)}
-                    className="py-1.5 px-3 whitespace-nowrap rounded font-bold bg-[#00e5a0] hover:bg-[#00b87a] text-slate-950 font-sans text-[10px] tracking-wide uppercase shadow shadow-[#00e5a0]/20 cursor-pointer"
+                    onClick={() => {
+                      setSyncSuccess(true);
+                      if (addLog) {
+                        addLog(`🔌 [Sync Connector]: Active strategic preset ${activeStrategy.name} successfully linked and injected into direct live seeder pipeline.`);
+                      }
+                    }}
+                    className={`py-1.5 px-3 whitespace-nowrap rounded font-bold transition-all font-sans text-[10px] tracking-wide uppercase cursor-pointer ${
+                      syncSuccess 
+                        ? 'bg-indigo-500 text-white shadow-sm shadow-indigo-500/20' 
+                        : 'bg-[#00e5a0] hover:bg-[#00b87a] text-slate-950 shadow shadow-[#00e5a0]/20'
+                    }`}
                   >
-                    SYNC CONNECTOR
+                    {syncSuccess ? '✓ SYNCED SEED' : 'SYNC CONNECTOR'}
                   </button>
                 </div>
               </div>
@@ -409,6 +510,8 @@ export default function QuantumDigitEngine({
         </div>
 
       </div>
+      </>
+      )}
 
     </div>
   );

@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { 
   Flame, Radio, Activity, Database, Sliders, Cpu, Code, ChevronRight, Lock, Zap, Sun, Moon, Crown,
-  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown
+  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown, BarChart2, Camera
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -19,7 +19,7 @@ interface SidebarProps {
   isPremium?: boolean;
 }
 
-export default function Sidebar({
+function Sidebar({
   activeTab,
   setActiveTab,
   derivAuthorized,
@@ -189,6 +189,22 @@ export default function Sidebar({
           </button>
 
           <button 
+            id="btn-nav-chart-analysis"
+            onClick={() => handleNavClick('chart-analysis')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+              activeTab === 'chart-analysis' 
+                ? 'bg-[#00e5a0]/10 text-[#00e5a0] border-l-2 border-[#00e5a0]' 
+                : 'text-[#8891b0] hover:bg-[#ffffff05] hover:text-[#e8eaf2]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Camera size={16} className="text-[#00e5a0]" />
+              <span>AI CHART VISION</span>
+            </div>
+            <span className="text-[8px] bg-[#00e5a0]/20 text-[#00e5a0] font-mono font-bold px-1.5 py-0.5 rounded animate-pulse">NEW</span>
+          </button>
+
+          <button 
             id="btn-nav-journal"
             onClick={() => handleNavClick('journal')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
@@ -270,6 +286,21 @@ export default function Sidebar({
           </button>
 
           <button 
+            id="btn-nav-analyzer"
+            onClick={() => handleNavClick('analyzer')}
+            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+              activeTab === 'analyzer' 
+                ? 'bg-[#00e5a0]/10 text-[#00e5a0] border-l-2 border-[#00e5a0]' 
+                : 'text-[#8891b0] hover:bg-[#ffffff05] hover:text-[#e8eaf2]'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <BarChart2 size={14} className="text-[#00e5a0]" />
+              <span>📊 STRATEGY ANALYZER</span>
+            </div>
+          </button>
+
+          <button 
             id="btn-nav-backtester"
             onClick={() => handleNavClick('backtester')}
             className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
@@ -312,3 +343,5 @@ export default function Sidebar({
   </>
   );
 }
+
+export default memo(Sidebar);

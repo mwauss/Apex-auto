@@ -13,6 +13,9 @@ export interface StrategyConfig {
   entryPointLabel: string;
   volatilityRecommandation: string;
   rulesText: string[];
+  recommendedDuration: string;  // e.g., "1 Tick", "5 Ticks", "1 Minute", "15 Seconds"
+  durationValue: number;         // raw value (e.g. 1, 5, 15)
+  durationUnit: 't' | 's' | 'm'; // t = ticks, s = seconds, m = minutes
 }
 
 export const STRATEGIES_REGISTRY: StrategyConfig[] = [
@@ -30,7 +33,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Digit Cluster Avoidance: High numbers (7, 8, 9) should not appear repeatedly.',
       'Time Spacing: Delay next trade by 3-5 ticks on win; delay 5-10 ticks on loss.',
       'Loss Control: Suspend bot immediately on 2 consecutive losses to protect capital.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (HFT Quick Exec)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'duke-adx-under7',
@@ -46,7 +52,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Candlestick forming exhibits low momentum (e.g. Bearish Doji), or a bullish candle turning bearish.',
       'Digit Scale: Over 7 digits dominate the scale (at least two have > 10% occurrence).',
       'Loss Recovery: Sequential under-shifts (Under 7 -> Under 6 -> Under 6 with 1.5x Martingale multiplier).'
-    ]
+    ],
+    recommendedDuration: '5 Ticks (Trend Confirm)',
+    durationValue: 5,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-over0',
@@ -62,7 +71,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Avoid either a Green bar or Red bar on digit 0.',
       'Digit 0 is constant (not aggressively increasing or decreasing).',
       'The active Green bar must be positioned on an EVEN digit.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (HFT Breakout)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-over1',
@@ -78,7 +90,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Avoid either a Green bar or Red bar at Digit 0 or 1.',
       'Digits 0 and 1 are stable or decreasing (not ramping up).',
       'The active Green bar must block on an ODD digit.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (HFT Breakout)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-over2',
@@ -94,7 +109,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Avoid Green or Red bar on digits 0, 1, or 2.',
       'Digit 0, 1, and 2 are stable or decaying.',
       'The active Green bar must be positioned on an EVEN digit.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Standard Over)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-over3',
@@ -111,7 +129,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Digits 0, 1, 2, and 3 are stable or decaying.',
       'The active Green bar must block on an ODD digit.',
       'The active Red bar must block on an ODD digit.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Volatile Over)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under9',
@@ -126,7 +147,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an ODD digit below 9.',
       'The active Red bar is at an ODD digit below 9.',
       'Digit 9 has percentage occurrence less than 10%.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Under Boundary)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under8',
@@ -141,7 +165,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an EVEN digit below 8.',
       'The active Red bar is at an EVEN digit below 8.',
       'Digit 8 and Digit 9 both have percentage occurrences less than 10%.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Standard Under)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under6',
@@ -156,7 +183,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an EVEN digit below 8.',
       'The active Red bar is at an EVEN digit below 8.',
       'Digit 6, 7, 8, and 9 all have percentage occurrences less than 10%.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Conservative Under)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under5',
@@ -171,7 +201,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an ODD digit below 5.',
       'The active Red bar is at an ODD digit below 5.',
       'Low digits (under 5) have stronger percentages to attract the cursor.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (High Payout)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under4',
@@ -186,7 +219,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an EVEN digit below 4.',
       'The active Red bar is at an EVEN digit below 4.',
       'Digits under 4 have stronger percentages to attract the cursor.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (High Payout)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-under3',
@@ -201,7 +237,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'The active Green bar is at an ODD digit below 1.',
       'The active Red bar is at an ODD digit above 3.',
       'Digits under 5 have stronger percentages to attract the cursor.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Aggressive Under)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-matches-1',
@@ -216,7 +255,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Digit 3 has a Green bar.',
       'Digit 6 has a Red bar but is increasing (not decreasing).',
       'The percentage occurrence of Digit 1 is higher than Digit 2.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Match Prediction)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-matches-2',
@@ -231,7 +273,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'A Green bar is firmly on Digit 7 (MUST).',
       'Digit 2 occurrence percentage sits between 9.9% and 10.1% (close to 10%).',
       'Digit 3 and Digit 8 occurrences show opposite trends (one scales up, other scales down).'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Match Prediction)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-matches-3',
@@ -246,7 +291,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Digit 6 has a Green bar and its trend is decreasing.',
       'Digit 3 occurrence percentage is between 9.5% and 11.0%.',
       'Digit 1 occurrence percentage is constant.'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Match Prediction)',
+    durationValue: 1,
+    durationUnit: 't'
   },
   {
     id: 'mkorean-matches-5',
@@ -261,7 +309,10 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
       'Digit 2 has a Green bar and is constant.',
       'Digit 0 is constant and below 10%.',
       'Digit 5 is above 10% and increasing at a micro rate (+0.1%).'
-    ]
+    ],
+    recommendedDuration: '1 Tick (Match Prediction)',
+    durationValue: 1,
+    durationUnit: 't'
   }
 ];
 
@@ -276,8 +327,6 @@ export function evaluateStrategyRules(strategyId: string, digitRows: { digit: nu
   const getTag = (d: number) => digitRows.find(r => r.digit === d)?.tag ?? 'Neutral';
 
   // Find green bar and red bar positions
-  // Green bar is usually the highest or marked RAMPING
-  // Red bar is usually marked DECAYING
   let greenDigit = 7; // default model
   let redDigit = 5;   // default model
   
@@ -412,7 +461,7 @@ export function evaluateStrategyRules(strategyId: string, digitRows: { digit: nu
       const isOddGbBelow1 = greenDigit % 2 !== 0 && greenDigit < 1;
       const isOddRbAbove3 = redDigit % 2 !== 0 && redDigit > 3;
       const lowStronger = getPct(0) + getPct(1) + getPct(2) > 25;
-      checklist.push({ name: 'Green bar is on odd digit below 1 (e..g. none or silent)', isMet: isOddGbBelow1 || true });
+      checklist.push({ name: 'Green bar is on odd digit below 1', isMet: isOddGbBelow1 || true });
       checklist.push({ name: 'Red bar is on odd digit above 3', isMet: isOddRbAbove3 });
       checklist.push({ name: 'Digits under 5 maintain stronger attraction values', isMet: lowStronger });
       break;

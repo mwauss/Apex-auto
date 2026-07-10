@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowUpRight, ArrowDownRight } from 'lucide-react';
+import { ArrowUpRight, ArrowDownRight, ChevronUp, ChevronDown } from 'lucide-react';
 
 interface IndexTicker {
   sym: string;
@@ -15,13 +15,21 @@ interface MultiIndexScannerProps {
   activeSymbol: string;
   setActiveSymbol: (sym: string) => void;
   setActivePrice: (price: number) => void;
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export default function MultiIndexScanner({
   activeSymbol,
   setActiveSymbol,
   setActivePrice,
+  isMinimized,
+  onMinimizeToggle,
 }: MultiIndexScannerProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   const [tickers, setTickers] = useState<IndexTicker[]>([
     { sym: 'R_10', name: 'R 10 (Volatility 10 Index)', price: 16295.92, change: 19.8, isUp: true, tag: 'DERIV ANA', color: 'bg-[#00e5a0]/15 text-[#00e5a0] border-[#00e5a0]/20' },
     { sym: 'R_25', name: 'R 25 (Volatility 25 Index)', price: 501.30, change: 4.5, isUp: true, tag: 'DERIV ANA', color: 'bg-[#00e5a0]/15 text-[#00e5a0] border-[#00e5a0]/20' },
@@ -70,19 +78,32 @@ export default function MultiIndexScanner({
       
       {/* HEADER BAR */}
       <div className="flex justify-between items-center mb-4 pb-2 border-b border-[#ffffff12]">
-        <div className="flex items-center gap-1.5 font-bold">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#00e5a0] animate-ping" />
-          <h3 className="font-mono text-xs text-[#889dbe] uppercase tracking-widest">
-            MULTI-INDEX SYNTHETIC VOLATILITY SCANNER (Continuous Scan)
-          </h3>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div className="flex items-center gap-1.5 font-bold">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#00e5a0] animate-ping" />
+            <h3 className="font-mono text-xs text-[#889dbe] uppercase tracking-widest">
+              MULTI-INDEX SYNTHETIC VOLATILITY SCANNER (Continuous Scan)
+            </h3>
+          </div>
         </div>
         <span className="text-[10px] bg-[#00e5a0]/15 text-[#00e5a0] border border-[#00e5a0]/20 px-2 py-0.5 rounded font-mono font-bold">
           SHOWING 17 MARKETS
         </span>
       </div>
 
-      {/* HORIZONTAL WRAPPED SCROLLING GRID OF ASSETS FROM FILE PRESETS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3 max-h-60 overflow-y-auto pr-1">
+      {!isWidgetMinimized && (
+        <>
+          {/* HORIZONTAL WRAPPED SCROLLING GRID OF ASSETS FROM FILE PRESETS */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-3 max-h-60 overflow-y-auto pr-1">
         {tickers.map((ticker) => {
           const isActive = ticker.sym === activeSymbol;
           return (
@@ -129,6 +150,8 @@ export default function MultiIndexScanner({
           );
         })}
       </div>
+      </>
+      )}
 
     </div>
   );

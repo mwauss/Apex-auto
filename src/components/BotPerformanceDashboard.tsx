@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { 
   Activity, Cpu, HardDrive, Wifi, ShieldAlert, Zap, 
-  Search, Filter, Trash2, Database, Download, Terminal, CheckCircle 
+  Search, Filter, Trash2, Database, Download, Terminal, CheckCircle, ChevronUp, ChevronDown 
 } from 'lucide-react';
 
 interface LogEntry {
@@ -18,6 +18,8 @@ interface BotPerformanceDashboardProps {
   logs: LogEntry[];
   addLog: (msg: string) => void;
   theme?: 'dark' | 'light' | 'batman';
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 export default function BotPerformanceDashboard({
@@ -26,8 +28,14 @@ export default function BotPerformanceDashboard({
   isBotRunning,
   logs,
   addLog,
-  theme = 'batman'
+  theme = 'batman',
+  isMinimized,
+  onMinimizeToggle,
 }: BotPerformanceDashboardProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   // Real-time metrics states
   const [cpuUsage, setCpuUsage] = useState<number>(12.4);
   const [memoryFootprint, setMemoryFootprint] = useState<number>(128.6);
@@ -194,19 +202,30 @@ export default function BotPerformanceDashboard({
       
       {/* Header element */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-[#ffffff08] pb-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-[#818cf8] text-[9px] font-mono font-black uppercase tracking-wider flex items-center gap-1.5 animate-pulse">
-              <Activity size={10} />
-              SYSTEM DIAGNOSTICS GATEWAY
-            </span>
-            <span className="text-[10px] text-slate-500 uppercase tracking-widest font-black">
-              REAL-TIME MONITORING SUITE
-            </span>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-indigo-500/10 border border-indigo-500/20 text-[#818cf8] text-[9px] font-mono font-black uppercase tracking-wider flex items-center gap-1.5 animate-pulse">
+                <Activity size={10} />
+                SYSTEM DIAGNOSTICS GATEWAY
+              </span>
+              <span className="text-[10px] text-slate-500 uppercase tracking-widest font-black">
+                REAL-TIME MONITORING SUITE
+              </span>
+            </div>
+            <h4 className={`text-xs font-mono font-black ${titleColor} uppercase tracking-widest flex items-center gap-1.5`}>
+              🤖 BOT PERFORMANCE & AUDIT INTELLIGENCE DASHBOARD
+            </h4>
           </div>
-          <h4 className={`text-xs font-mono font-black ${titleColor} uppercase tracking-widest flex items-center gap-1.5`}>
-            🤖 BOT PERFORMANCE & AUDIT INTELLIGENCE DASHBOARD
-          </h4>
         </div>
 
         {/* Action Controls */}
@@ -221,8 +240,10 @@ export default function BotPerformanceDashboard({
         </div>
       </div>
 
-      {/* Grid of four main performance meters */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {!isWidgetMinimized && (
+        <>
+          {/* Grid of four main performance meters */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         
         {/* Metric 1: CPU Load */}
         <div className="bg-[#070912] p-4 rounded-xl border border-white/[0.03] space-y-3 relative group overflow-hidden">
@@ -471,6 +492,8 @@ export default function BotPerformanceDashboard({
         <CheckCircle size={11} className="text-emerald-400 shrink-0" />
         <span>Hardware telemetry is computed via continuous virtual event cycles. Overdrive latency switches protect execution from volatile high-frequency spikes.</span>
       </div>
+      </>
+      )}
 
     </div>
   );

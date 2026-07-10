@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
-import { initializeFirestore } from 'firebase/firestore';
+import { initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, onSnapshot, getDocFromServer } from 'firebase/firestore';
+import type { DocumentReference, DocumentSnapshot, CollectionReference, Query, QuerySnapshot } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 // Initialize Firebase App
@@ -12,6 +13,74 @@ export const db = initializeFirestore(app, {
 }, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+
+// Centralized Firebase operations service layer to guarantee graceful degradation
+export const firebaseService = {
+  async safeGetDoc(docRef: DocumentReference): Promise<DocumentSnapshot | null> {
+    try {
+      return await getDoc(docRef);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, docRef.path);
+      return null;
+    }
+  },
+
+  async safeSetDoc(docRef: DocumentReference, data: any, options?: any): Promise<boolean> {
+    try {
+      await setDoc(docRef, data, options);
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, docRef.path);
+      return false;
+    }
+  },
+
+  async safeUpdateDoc(docRef: DocumentReference, data: any): Promise<boolean> {
+    try {
+      await updateDoc(docRef, data);
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, docRef.path);
+      return false;
+    }
+  },
+
+  async safeDeleteDoc(docRef: DocumentReference): Promise<boolean> {
+    try {
+      await deleteDoc(docRef);
+      return true;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, docRef.path);
+      return false;
+    }
+  },
+
+  async safeGetDocs(query: Query | CollectionReference): Promise<QuerySnapshot | null> {
+    try {
+      return await getDocs(query);
+    } catch (error) {
+      const path = (query as any).path || null;
+      handleFirestoreError(error, OperationType.LIST, path);
+      return null;
+    }
+  },
+
+  safeOnSnapshot(
+    query: Query | DocumentReference,
+    onNext: (snapshot: any) => void,
+    onError?: (error: Error) => void
+  ) {
+    const path = (query as any).path || null;
+    return onSnapshot(
+      query as any,
+      onNext,
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, path);
+        if (onError) onError(error);
+      }
+    );
+  }
+};
 
 // Standard Firestore Error Handler (Mandatory as per skill documentation)
 export enum OperationType {
@@ -74,8 +143,6 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 }
 
 // Connection Validation (Mandatory as per skill documentation)
-import { doc, getDocFromServer } from 'firebase/firestore';
-
 export async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

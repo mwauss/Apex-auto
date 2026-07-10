@@ -35,7 +35,7 @@ interface TradeJournalEntry {
 
 interface PerformanceTrendsProps {
   journals: TradeJournalEntry[];
-  theme: 'dark' | 'light';
+  theme: 'dark' | 'light' | 'batman';
   systemSnapshots?: any[];
   onCaptureManualSnapshot?: () => void;
   snapshotIntervalSec?: number;

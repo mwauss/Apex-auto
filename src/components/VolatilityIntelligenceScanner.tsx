@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Shield, Zap, Radio, CheckCircle, AlertTriangle, Compass, 
-  ArrowUpRight, ArrowDownRight, RefreshCw, Layers, Bell, Eye
+  ArrowUpRight, ArrowDownRight, RefreshCw, Layers, Bell, Eye,
+  ChevronUp, ChevronDown
 } from 'lucide-react';
 import * as d3 from 'd3';
 
@@ -18,6 +19,8 @@ interface VolatilityIntelligenceScannerProps {
   marketScores: Record<string, MarketScoreData>;
   addLog: (log: string) => void;
   theme?: 'dark' | 'light' | 'batman';
+  isMinimized?: boolean;
+  onMinimizeToggle?: () => void;
 }
 
 interface ScanReport {
@@ -39,7 +42,13 @@ export default function VolatilityIntelligenceScanner({
   marketScores,
   addLog,
   theme = 'batman',
+  isMinimized,
+  onMinimizeToggle,
 }: VolatilityIntelligenceScannerProps) {
+  const [localMinimized, setLocalMinimized] = useState(false);
+  const isWidgetMinimized = isMinimized !== undefined ? isMinimized : localMinimized;
+  const toggleMinimize = onMinimizeToggle !== undefined ? onMinimizeToggle : () => setLocalMinimized(!localMinimized);
+
   const [isScanning, setIsScanning] = useState<boolean>(false);
   const [scanProgress, setScanProgress] = useState<number>(0);
   const [currentScanningIndex, setCurrentScanningIndex] = useState<string>('');
@@ -180,12 +189,17 @@ export default function VolatilityIntelligenceScanner({
   };
 
   // Auto scanning trigger when marketScores update or periodically every 15 seconds
+  const triggerRadarAnalysisRef = useRef(triggerRadarAnalysis);
+  useEffect(() => {
+    triggerRadarAnalysisRef.current = triggerRadarAnalysis;
+  }, [triggerRadarAnalysis]);
+
   useEffect(() => {
     const timer = setInterval(() => {
-      triggerRadarAnalysis(true); // run silently to keep the "Best Market" up-to-date
+      triggerRadarAnalysisRef.current(true); // run silently to keep the "Best Market" up-to-date
     }, 15000);
     return () => clearInterval(timer);
-  }, [marketScores]);
+  }, []);
 
   // Styling selectors
   const isLight = theme === 'light';
@@ -221,19 +235,30 @@ export default function VolatilityIntelligenceScanner({
 
       {/* Header element */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border-b border-[#ffffff08] pb-4">
-        <div className="space-y-1 text-left">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[#00e5a0] text-[9px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
-              <Radio size={10} />
-              AI SCANNER ENGINE
-            </span>
-            <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
-              DERIVED VOLATILITY INTELLIGENCE
-            </span>
+        <div className="flex items-center gap-2">
+          {/* MINIMIZE BUTTON */}
+          <button
+            type="button"
+            onClick={toggleMinimize}
+            className="p-1 rounded bg-slate-950/60 border border-white/10 text-slate-400 hover:text-white hover:border-[#00e5a0]/40 transition-colors cursor-pointer mr-1"
+            title={isWidgetMinimized ? "Expand Widget" : "Minimize Widget"}
+          >
+            {isWidgetMinimized ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
+          </button>
+          <div className="space-y-1 text-left">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-[#00e5a0] text-[9px] font-mono uppercase font-bold tracking-tight animate-pulse flex items-center gap-1">
+                <Radio size={10} />
+                AI SCANNER ENGINE
+              </span>
+              <span className="text-[10px] font-mono text-slate-400 uppercase tracking-widest font-black">
+                DERIVED VOLATILITY INTELLIGENCE
+              </span>
+            </div>
+            <h4 className={`text-xs font-mono font-black ${headerColor} uppercase tracking-widest flex items-center gap-2`}>
+              🛡️ APEX LIVE VOLATILITY INTUITIVE TRADE SCANNER
+            </h4>
           </div>
-          <h4 className={`text-xs font-mono font-black ${headerColor} uppercase tracking-widest flex items-center gap-2`}>
-            🛡️ APEX LIVE VOLATILITY INTUITIVE TRADE SCANNER
-          </h4>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 font-mono text-[10px]">
@@ -270,7 +295,9 @@ export default function VolatilityIntelligenceScanner({
         </div>
       </div>
 
-      {/* Progress display during scans */}
+      {!isWidgetMinimized && (
+        <>
+          {/* Progress display during scans */}
       {isScanning && (
         <div className="p-4 rounded-xl bg-slate-950/90 border border-[#00e5a0]/20 animate-fadeIn font-mono text-left space-y-2">
           <div className="flex justify-between items-center text-[10px]">
@@ -456,6 +483,8 @@ export default function VolatilityIntelligenceScanner({
         <CheckCircle size={11} className="text-emerald-400 shrink-0" />
         <span>Keep <strong>AUTOPILOT: SYNC SYMBOL</strong> enabled to have the robot auto-shift to the safest volatility market as soon as the radar spots an opportunity.</span>
       </div>
+      </>
+      )}
 
     </div>
   );
