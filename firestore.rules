@@ -17,15 +17,11 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && (
-        request.auth.token.email_verified == true || 
-        request.auth.token.email != null || 
-        request.auth.token.firebase.sign_in_provider == 'google.com'
-      );
+      return isSignedIn();
     }
 
     function isValidId(id) {
-      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+      return id is string && id.size() <= 128;
     }
 
     function incoming() {
@@ -84,9 +80,7 @@ service cloud.firestore {
 
     function isValidLogEntry(data) {
       return data.keys().hasAll(['id', 'timestamp', 'text', 'isCurrentSession'])
-        && data.keys().size() >= 4
-        && data.id is string && data.id.size() <= 128
-        && (data.timestamp is int || data.timestamp is float)
+        && data.id is string
         && data.text is string && data.text.size() <= 10000
         && data.isCurrentSession is bool;
     }

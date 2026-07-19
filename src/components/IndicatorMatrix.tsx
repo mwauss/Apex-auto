@@ -134,6 +134,7 @@ export default function IndicatorMatrix({
 
   const [expandedStrategyId, setExpandedStrategyId] = useState<string | null>(null);
   const [strategyGroupFilter, setStrategyGroupFilter] = useState<string>('ALL');
+  const [rsiTrendConfirmEnabled, setRsiTrendConfirmEnabled] = useState(true);
 
   // Generate simulated digit rows to feed into evaluateStrategyRules dynamically
   const getSimulatedDigitRowData = () => {
@@ -273,7 +274,11 @@ export default function IndicatorMatrix({
     const val = parseFloat(osc.value);
     let act = 'Neutral';
     if (osc.name.startsWith('RSI')) {
-      act = val > 70 ? 'Sell (Overbought)' : val < 30 ? 'Buy (Oversold)' : val > 55 ? 'Buy' : val < 45 ? 'Sell' : 'Neutral';
+      if (rsiTrendConfirmEnabled) {
+        act = val > 70 ? 'Sell (Overbought)' : val < 30 ? 'Buy (Oversold)' : val > 55 ? 'Buy' : val < 45 ? 'Sell' : 'Neutral';
+      } else {
+        act = 'Neutral';
+      }
     } else if (osc.name.startsWith('Stochastic %K')) {
       act = val > 80 ? 'Sell' : val < 20 ? 'Buy' : 'Neutral';
     } else if (osc.name.startsWith('CCI')) {
@@ -386,7 +391,7 @@ export default function IndicatorMatrix({
   };
 
   return (
-    <div id="index-pulse-matrix" className="space-y-6">
+    <div id="indicator_matrix" className="space-y-6">
       
       {/* HEADER BAR */}
       <div className="flex items-center justify-between bg-[#12162690] border border-[#ffffff12] rounded-2xl p-4 backdrop-blur-md">
@@ -552,6 +557,26 @@ export default function IndicatorMatrix({
                   );
                 })}
               </div>
+            </div>
+
+            {/* RSI TREND CONFIRMATION TOGGLE */}
+            <div className="space-y-2 pt-3 border-t border-slate-800/60 font-mono text-[11px]">
+              <div className="flex items-center justify-between text-slate-400 text-[10px] uppercase font-bold tracking-wider mb-1">
+                <span>RSI-Based confirmation:</span>
+              </div>
+              <button
+                id="btn-toggle-rsi-trend-confirm"
+                type="button"
+                onClick={() => setRsiTrendConfirmEnabled(!rsiTrendConfirmEnabled)}
+                className={`w-full py-1.5 px-3 rounded-lg text-[9px] font-bold border transition-all cursor-pointer flex items-center justify-between ${
+                  rsiTrendConfirmEnabled 
+                    ? 'border-indigo-500 bg-indigo-500/10 text-indigo-300'
+                    : 'border-slate-800 bg-[#060912]/80 text-slate-500 hover:border-[#00e5a0]/40'
+                }`}
+              >
+                <span>{rsiTrendConfirmEnabled ? '🟢 RSI TREND ENABLED' : '🔴 RSI TREND DISABLED'}</span>
+                <span className="text-[8px] opacity-70">TOGGLE</span>
+              </button>
             </div>
           </div>
 

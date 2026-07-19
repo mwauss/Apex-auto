@@ -101,6 +101,7 @@ export default function DerivWideBasedAnalyzer({
   const dbAssetsRef = useRef(dbAssets);
   const currentAssetRef = useRef(currentAsset);
   const selectedSymbolRef = useRef(selectedSymbol);
+  const countdownsRef = useRef(countdowns);
   const addLogRef = useRef(addLog);
 
   useEffect(() => {
@@ -114,6 +115,10 @@ export default function DerivWideBasedAnalyzer({
   useEffect(() => {
     selectedSymbolRef.current = selectedSymbol;
   }, [selectedSymbol]);
+
+  useEffect(() => {
+    countdownsRef.current = countdowns;
+  }, [countdowns]);
 
   useEffect(() => {
     addLogRef.current = addLog;
@@ -145,45 +150,46 @@ export default function DerivWideBasedAnalyzer({
       const currentDbAssets = dbAssetsRef.current;
       const currentSelSymbol = selectedSymbolRef.current;
       const asset = currentAssetRef.current;
+      const prevCountdowns = countdownsRef.current;
 
-      setCountdowns((prev) => {
-        const next = { ...prev };
-        let updated = false;
+      const nextCountdowns = { ...prevCountdowns };
+      const completedSymbols: { symbol: string; price: number }[] = [];
 
-        currentDbAssets.forEach((item) => {
-          const sym = item.symbol;
-          if (next[sym] === undefined) {
-            next[sym] = Number((4.0 + Math.random() * 7.0).toFixed(1));
-            updated = true;
-          } else if (next[sym] <= 0.1) {
-            // Cycle completes: Generate new signal
-            const currentPrice = item.price;
-            const signalTypes: ('CALL' | 'PUT' | 'MATCH' | 'DIFFER')[] = ['CALL', 'PUT', 'MATCH', 'DIFFER'];
-            const randomSignal = signalTypes[Math.floor(Math.random() * signalTypes.length)];
-            
-            setLastSignals((prevSigs) => ({
-              ...prevSigs,
-              [sym]: {
-                type: randomSignal,
-                timestamp: new Date().toLocaleTimeString(),
-                price: currentPrice
-              }
-            }));
+      currentDbAssets.forEach((item) => {
+        const sym = item.symbol;
+        if (nextCountdowns[sym] === undefined) {
+          nextCountdowns[sym] = Number((4.0 + Math.random() * 7.0).toFixed(1));
+        } else if (nextCountdowns[sym] <= 0.1) {
+          completedSymbols.push({ symbol: sym, price: item.price });
+          nextCountdowns[sym] = Number((5.0 + Math.random() * 6.0).toFixed(1));
+        } else {
+          nextCountdowns[sym] = Number((nextCountdowns[sym] - 0.1).toFixed(1));
+        }
+      });
 
-            if (sym === currentSelSymbol) {
-              addLogRef.current(`🎯 [AI Orbit prediction]: Decoded high durability ${randomSignal} cycle alert on ${sym} at $${currentPrice}.`);
+      // Update countdowns state cleanly at the top level of the interval
+      setCountdowns(nextCountdowns);
+
+      // Perform all other state updates/effects asynchronously outside the state setter function
+      if (completedSymbols.length > 0) {
+        completedSymbols.forEach(({ symbol: sym, price: currentPrice }) => {
+          const signalTypes: ('CALL' | 'PUT' | 'MATCH' | 'DIFFER')[] = ['CALL', 'PUT', 'MATCH', 'DIFFER'];
+          const randomSignal = signalTypes[Math.floor(Math.random() * signalTypes.length)];
+          
+          setLastSignals((prevSigs) => ({
+            ...prevSigs,
+            [sym]: {
+              type: randomSignal,
+              timestamp: new Date().toLocaleTimeString(),
+              price: currentPrice
             }
+          }));
 
-            next[sym] = Number((5.0 + Math.random() * 6.0).toFixed(1));
-            updated = true;
-          } else {
-            next[sym] = Number((next[sym] - 0.1).toFixed(1));
-            updated = true;
+          if (sym === currentSelSymbol) {
+            addLogRef.current(`🎯 [AI Orbit prediction]: Decoded high durability ${randomSignal} cycle alert on ${sym} at $${currentPrice}.`);
           }
         });
-
-        return updated ? next : prev;
-      });
+      }
 
       // Periodically fluctuate prices slightly for active visual feedback
       setTickHistory((prev) => {

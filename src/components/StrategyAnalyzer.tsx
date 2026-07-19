@@ -26,6 +26,7 @@ import {
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { STRATEGIES_REGISTRY, StrategyConfig } from '../strategiesConfig';
 import { motion, AnimatePresence } from 'motion/react';
+import { getMemoizedVolatility } from '../utils/volatilityMemo';
 
 // Definitions for the backtest engine
 interface BacktestResult {
@@ -367,13 +368,12 @@ export default function StrategyAnalyzer({
     });
     const profitFactor = grossLosses > 0 ? Number((grossProfits / grossLosses).toFixed(2)) : grossProfits > 0 ? 9.99 : 0;
     
-    // Sharpe Ratio based on trade returns series
+    // Sharpe Ratio based on trade returns series with cached volatility memoization
     let sharpeRatio = 0;
     if (totalTrades > 2) {
       const profits = simulatedTrades.map(t => t.profit);
       const avgProfit = profits.reduce((s, x) => s + x, 0) / totalTrades;
-      const variance = profits.reduce((s, x) => s + Math.pow(x - avgProfit, 2), 0) / (totalTrades - 1);
-      const stdDev = Math.sqrt(variance);
+      const stdDev = getMemoizedVolatility(`strat-backtest-${strategy.id}-${symbol}`, profits);
       sharpeRatio = stdDev > 0 ? Number(((avgProfit / stdDev) * Math.sqrt(totalTrades)).toFixed(2)) : 0;
     }
 

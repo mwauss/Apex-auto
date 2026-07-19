@@ -635,16 +635,16 @@ input[disabled] {
   }
 }
 
-.volatility-spike-glowing {
+.volatility-spike-glowing, .hover-lift {
   animation: volatility-spike-glow 0.25s infinite ease-in-out !important;
   border-color: rgba(255, 255, 255, 1) !important;
   z-index: 40 !important;
-  transition: transform 0.2s cubic-bezier(0.25, 1, 0.5, 1), box-shadow 0.2s cubic-bezier(0.25, 1, 0.5, 1) !important;
+  transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s ease-out !important;
 }
 
-.volatility-spike-glowing:hover {
-  transform: translateY(-8px) scale(1.07) !important;
-  box-shadow: 0 15px 30px rgba(255, 255, 255, 0.45), 0 0 35px rgba(255, 255, 255, 0.75) !important;
+.volatility-spike-glowing:hover, .hover-lift:hover {
+  transform: translateY(-6px) scale(1.03) !important;
+  box-shadow: 0 15px 30px rgba(255, 255, 255, 0.3), 0 0 25px rgba(255, 255, 255, 0.5) !important;
   z-index: 50 !important;
 }
 

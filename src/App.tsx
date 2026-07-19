@@ -15,6 +15,10 @@ import BotPerformanceDashboard from './components/BotPerformanceDashboard';
 import MarketSentimentWidget from './components/MarketSentimentWidget';
 import GlobalVolatilityHeatmap from './components/GlobalVolatilityHeatmap';
 import DerivWideBasedAnalyzer from './components/DerivWideBasedAnalyzer';
+import { D3VolumeProfileChart } from './components/D3VolumeProfileChart';
+import { getMemoizedVolatility } from './utils/volatilityMemo';
+import { MarketNewsFeed } from './components/MarketNewsFeed';
+import * as d3 from 'd3';
 
 // --- TYPE INTERFACES ---
 interface TradeJournalEntry {
@@ -49,6 +53,7 @@ import TicksSurvivedStats from './components/TicksSurvivedStats';
 import TradingViewChart from './components/TradingViewChart';
 import PerformanceTrends from './components/PerformanceTrends';
 import QuantumDigitEngine from './components/QuantumDigitEngine';
+import BestStrategyDashboard from './components/BestStrategyDashboard';
 import MultiIndexScanner from './components/MultiIndexScanner';
 import DerivOptionsSignalScanner from './components/DerivOptionsSignalScanner';
 import Under7DerivAnalyzer from './components/Under7DerivAnalyzer';
@@ -62,7 +67,11 @@ import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import DailyProfitChart from './components/DailyProfitChart';
 import DailyProfitDrawdownChart from './components/DailyProfitDrawdownChart';
 import ChartVisionAnalyzer from './components/ChartVisionAnalyzer';
+import NexusTradeAnalyzer from './components/NexusTradeAnalyzer';
+import SystemHealthCheck from './components/SystemHealthCheck';
 import TraderFastDock from './components/TraderFastDock';
+import DirectDerivLogin from './components/DirectDerivLogin';
+import ActivePositionsPanel from './components/ActivePositionsPanel';
 import { playGainSound, playLossSound, getIsMuted, setIsMuted, playCustomSound } from './utils/audio';
 
 // --- VOLATILITY MARKETS CLASSIFICATION FUNCTION ---
@@ -113,6 +122,132 @@ export const COMPOUND_LADDER_DATA = [
   { level: 30, stake: 6464.63, targetProfit: 1616.16, expectedBalance: 8080.79, cumulativeProfit: 8070.79 }
 ];
 
+interface AiConfidenceTrendChartProps {
+  history: number[];
+}
+
+export const AiConfidenceTrendChart: React.FC<AiConfidenceTrendChartProps> = ({ history }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const currentVal = history.length > 0 ? history[history.length - 1] : 0;
+  const isDegraded = currentVal < 60;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width || 340;
+    const height = rect.height || 40;
+
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+
+    if (history.length === 0) {
+      ctx.clearRect(0, 0, width, height);
+      return;
+    }
+
+    // Performance Optimization: Render to an offscreen canvas to avoid DOM reflows and layout overhead during high-frequency cycles
+    const offscreenCanvas = document.createElement('canvas');
+    offscreenCanvas.width = canvas.width;
+    offscreenCanvas.height = canvas.height;
+    const offscreenCtx = offscreenCanvas.getContext('2d');
+
+    if (offscreenCtx) {
+      offscreenCtx.scale(dpr, dpr);
+      offscreenCtx.clearRect(0, 0, width, height);
+
+      const padding = 3;
+      const minVal = Math.min(...history);
+      const maxVal = Math.max(...history);
+
+      const xScale = d3.scaleLinear()
+        .domain([0, history.length - 1])
+        .range([padding, width - padding]);
+
+      const yScale = d3.scaleLinear()
+        .domain([Math.min(50, minVal - 2), Math.max(100, maxVal + 2)])
+        .range([height - padding, padding]);
+
+      // Draw area path
+      offscreenCtx.beginPath();
+      offscreenCtx.moveTo(xScale(0), height);
+      for (let i = 0; i < history.length; i++) {
+        offscreenCtx.lineTo(xScale(i), yScale(history[i]));
+      }
+      offscreenCtx.lineTo(xScale(history.length - 1), height);
+      offscreenCtx.closePath();
+
+      const gradient = offscreenCtx.createLinearGradient(0, 0, 0, height);
+      if (isDegraded) {
+        gradient.addColorStop(0, 'rgba(239, 68, 68, 0.4)');
+        gradient.addColorStop(1, 'rgba(239, 68, 68, 0.0)');
+      } else {
+        gradient.addColorStop(0, 'rgba(99, 102, 241, 0.35)');
+        gradient.addColorStop(1, 'rgba(99, 102, 241, 0.0)');
+      }
+      offscreenCtx.fillStyle = gradient;
+      offscreenCtx.fill();
+
+      // Draw line
+      offscreenCtx.beginPath();
+      offscreenCtx.moveTo(xScale(0), yScale(history[0]));
+      for (let i = 1; i < history.length; i++) {
+        offscreenCtx.lineTo(xScale(i), yScale(history[i]));
+      }
+      offscreenCtx.strokeStyle = isDegraded ? '#ef4444' : '#818cf8';
+      offscreenCtx.lineWidth = 1.5;
+      offscreenCtx.lineCap = 'round';
+      offscreenCtx.lineJoin = 'round';
+      offscreenCtx.stroke();
+
+      // Draw last point
+      const lastX = xScale(history.length - 1);
+      const lastY = yScale(currentVal);
+      offscreenCtx.beginPath();
+      offscreenCtx.arc(lastX, lastY, 3, 0, 2 * Math.PI);
+      offscreenCtx.fillStyle = isDegraded ? '#f87171' : '#c084fc';
+      offscreenCtx.fill();
+
+      // Commit to primary canvas using highly optimized single draw operation
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(offscreenCanvas, 0, 0, width, height);
+    }
+  }, [history, isDegraded, currentVal]);
+
+  return (
+    <div className="flex flex-col space-y-1 mt-1 pt-1 border-t border-white/[0.03]">
+      <div className="flex justify-between items-center text-[9px] font-mono">
+        <span className={`${isDegraded ? 'text-red-400' : 'text-indigo-300'} flex items-center gap-1 font-semibold uppercase tracking-wider`}>
+          <span className={`inline-block w-1.5 h-1.5 rounded-full ${isDegraded ? 'bg-red-500 animate-ping' : 'bg-indigo-400 animate-pulse'}`} />
+          🔮 AI Confidence Scoring (30s Trend)
+        </span>
+        <span className={`font-bold px-1.5 py-0.5 rounded border transition-colors ${
+          isDegraded
+            ? 'text-red-400 bg-red-500/10 border-red-500/25 animate-pulse'
+            : 'text-indigo-400 bg-indigo-500/10 border-indigo-500/20'
+        }`}>
+          {currentVal.toFixed(1)}% Score
+        </span>
+      </div>
+      <div className="relative h-10 w-full bg-slate-950/50 rounded border border-white/[0.03] overflow-hidden flex items-center">
+        {history.length > 0 ? (
+          <canvas
+            ref={canvasRef}
+            className="w-full h-full block"
+          />
+        ) : (
+          <span className="text-[8px] text-slate-500 font-mono mx-auto animate-pulse">Calibrating sensors...</span>
+        )}
+      </div>
+    </div>
+  );
+};
+
 export default function App() {
   // Navigation Sidebar states
   const [activeTab, setActiveTab] = useState<string>('cockpit');
@@ -139,6 +274,15 @@ export default function App() {
   // AI Next Entry Countdown and point recommendation state
   const [aiEntryCountdown, setAiEntryCountdown] = useState<number>(8.0);
   const [aiEntryPoint, setAiEntryPoint] = useState<number>(16231.25);
+  const [aiFlashActive, setAiFlashActive] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (aiEntryPoint > 0) {
+      setAiFlashActive(true);
+      const timer = setTimeout(() => setAiFlashActive(false), 2200);
+      return () => clearTimeout(timer);
+    }
+  }, [aiEntryPoint]);
 
   const activePriceRef = useRef<number>(16236.331);
   const addLogRef = useRef<((msg: string) => void) | null>(null);
@@ -236,38 +380,38 @@ export default function App() {
     'AMZN': { score: 84, status: 'NORMAL RANGE', prevScore: 84 },
   });
 
-  // Track the history of the last 3 volatility samples per market index
+  // Track the history of the last 5 volatility samples per market index
   const [marketHistory, setMarketHistory] = useState<Record<string, number[]>>({
-    'R_10': [92],
-    'R_25': [88],
-    'R_50': [71],
-    'R_75': [95],
-    'R_100': [64],
-    'R_150': [76],
-    'R_250': [85],
-    '1HZ10V': [89],
-    '1HZ25V': [82],
-    '1HZ50V': [78],
-    '1HZ75V': [91],
-    '1HZ100V': [68],
-    '1HZ150V': [83],
-    '1HZ250V': [94],
-    '2HZ10V': [73],
-    '2HZ25V': [87],
-    '2HZ50V': [90],
-    'EUR_USD': [86],
-    'GBP_USD': [79],
-    'USD_JPY': [91],
-    'AUD_USD': [84],
-    'BTC': [65],
-    'ETH': [72],
-    'SOL': [58],
-    'XRP': [81],
-    'TSLA': [63],
-    'AAPL': [92],
-    'NVDA': [52],
-    'MSFT': [89],
-    'AMZN': [84],
+    'R_10': [92, 92, 92, 92, 92],
+    'R_25': [88, 88, 88, 88, 88],
+    'R_50': [71, 71, 71, 71, 71],
+    'R_75': [95, 95, 95, 95, 95],
+    'R_100': [64, 64, 64, 64, 64],
+    'R_150': [76, 76, 76, 76, 76],
+    'R_250': [85, 85, 85, 85, 85],
+    '1HZ10V': [89, 89, 89, 89, 89],
+    '1HZ25V': [82, 82, 82, 82, 82],
+    '1HZ50V': [78, 78, 78, 78, 78],
+    '1HZ75V': [91, 91, 91, 91, 91],
+    '1HZ100V': [68, 68, 68, 68, 68],
+    '1HZ150V': [83, 83, 83, 83, 83],
+    '1HZ250V': [94, 94, 94, 94, 94],
+    '2HZ10V': [73, 73, 73, 73, 73],
+    '2HZ25V': [87, 87, 87, 87, 87],
+    '2HZ50V': [90, 90, 90, 90, 90],
+    'EUR_USD': [86, 86, 86, 86, 86],
+    'GBP_USD': [79, 79, 79, 79, 79],
+    'USD_JPY': [91, 91, 91, 91, 91],
+    'AUD_USD': [84, 84, 84, 84, 84],
+    'BTC': [65, 65, 65, 65, 65],
+    'ETH': [72, 72, 72, 72, 72],
+    'SOL': [58, 58, 58, 58, 58],
+    'XRP': [81, 81, 81, 81, 81],
+    'TSLA': [63, 63, 63, 63, 63],
+    'AAPL': [92, 92, 92, 92, 92],
+    'NVDA': [52, 52, 52, 52, 52],
+    'MSFT': [89, 89, 89, 89, 89],
+    'AMZN': [84, 84, 84, 84, 84],
   });
 
   useEffect(() => {
@@ -279,7 +423,7 @@ export default function App() {
         const lastVal = history[history.length - 1];
         if (lastVal !== data.score) {
           const newHistory = [...history, data.score];
-          if (newHistory.length > 3) {
+          if (newHistory.length > 5) {
             newHistory.shift();
           }
           updated[mkt] = newHistory;
@@ -348,17 +492,17 @@ export default function App() {
   // Authorization Security States
   const [derivToken, setDerivToken] = useState<string>(() => {
     try {
-      return localStorage.getItem('titan-deriv-token') || 'demo';
+      return localStorage.getItem('titan-deriv-token') || '';
     } catch {
-      return 'demo';
+      return '';
     }
   });
 
   const [directGateToken, setDirectGateToken] = useState<string>(() => {
     try {
-      return localStorage.getItem('titan-deriv-token') || 'demo';
+      return localStorage.getItem('titan-deriv-token') || '';
     } catch {
-      return 'demo';
+      return '';
     }
   });
 
@@ -375,6 +519,16 @@ export default function App() {
    const [derivAuthorized, setDerivAuthorized] = useState<boolean>(false);
   const [websocketActive, setWebsocketActive] = useState<boolean>(false);
   const [wsLatency, setWsLatency] = useState<number>(18);
+  const [websocketErrorCount, setWebsocketErrorCount] = useState<number>(0);
+  const [marketProfileData, setMarketProfileData] = useState({
+    initialBalance: 10000.0,
+    vwap: 12500.25,
+    atr: 15.42,
+    timestamp: Date.now()
+  });
+  const [aiSignals, setAiSignals] = useState<any[]>([]);
+  const [riskEvents, setRiskEvents] = useState<any[]>([]);
+  const [dailySnapshots, setDailySnapshots] = useState<any[]>([]);
   const [derivLoginId, setDerivLoginId] = useState<string>(() => {
     try {
       return localStorage.getItem('titan-deriv-login-id') || '';
@@ -408,6 +562,94 @@ export default function App() {
   }, [derivPassword]);
   const [derivUserEmail, setDerivUserEmail] = useState<string>('');
   const [webSocketTickCount, setWebSocketTickCount] = useState<number>(0);
+
+  // Multi-Account Deriv Link State
+  interface DerivAccount {
+    id: string;
+    token: string;
+    nickname: string;
+  }
+
+  const [derivAccounts, setDerivAccounts] = useState<DerivAccount[]>(() => {
+    try {
+      const saved = localStorage.getItem('titan-deriv-accounts');
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.error(e);
+    }
+    return [];
+  });
+
+  const [activeAccountId, setActiveAccountId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('titan-active-account-id') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-deriv-accounts', JSON.stringify(derivAccounts));
+    } catch (e) {
+      console.error(e);
+    }
+  }, [derivAccounts]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-active-account-id', activeAccountId);
+    } catch (e) {
+      console.error(e);
+    }
+  }, [activeAccountId]);
+
+  const selectDerivAccount = (accountId: string) => {
+    const acc = derivAccounts.find(a => a.id === accountId);
+    if (acc) {
+      setActiveAccountId(accountId);
+      setDerivToken(acc.token);
+      cleanupAndDisconnectWS();
+      addLog(`🔄 [Account Switcher]: Switching credentials to account '${acc.nickname}'... Reconnecting WS.`);
+      setTimeout(() => {
+        initDerivWebSocket();
+      }, 100);
+    }
+  };
+
+  const addDerivAccount = (token: string, nickname: string) => {
+    if (!token.trim() || !nickname.trim()) return;
+    const newId = `acc-${Date.now()}`;
+    const newAcc: DerivAccount = { id: newId, token: token.trim(), nickname: nickname.trim() };
+    setDerivAccounts(prev => [...prev, newAcc]);
+    setActiveAccountId(newId);
+    setDerivToken(token.trim());
+    cleanupAndDisconnectWS();
+    addLog(`➕ [Account Switcher]: Added & switched to new account nickname '${nickname}'`);
+    setTimeout(() => {
+      initDerivWebSocket();
+    }, 150);
+  };
+
+  const removeDerivAccount = (id: string) => {
+    setDerivAccounts(prev => {
+      const filtered = prev.filter(a => a.id !== id);
+      if (activeAccountId === id) {
+        if (filtered.length > 0) {
+          setActiveAccountId(filtered[0].id);
+          setDerivToken(filtered[0].token);
+        } else {
+          setActiveAccountId('');
+          setDerivToken('');
+        }
+      }
+      return filtered;
+    });
+    addLog(`❌ [Account Switcher]: Cleared saved credentials`);
+  };
+
 
   const [autoSaveTicks, setAutoSaveTicks] = useState<boolean>(() => {
     try {
@@ -531,6 +773,36 @@ export default function App() {
   const [activeSymbol, setActiveSymbol] = useState<string>('R_10');
   const [activePrice, setActivePrice] = useState<number>(16236.331);
 
+  // Real-time AI Confidence Score History (30 seconds)
+  const [aiConfidenceHistory, setAiConfidenceHistory] = useState<number[]>(() => {
+    const initial: number[] = [];
+    const base = 85;
+    for (let i = 0; i < 30; i++) {
+      initial.push(Math.max(50, Math.min(99, base + Math.sin(i / 3) * 5 + (Math.random() - 0.5) * 3)));
+    }
+    return initial;
+  });
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setAiConfidenceHistory(prev => {
+        const activeScoreObj = marketScores[activeSymbol] || { score: 85 };
+        const base = activeScoreObj.score;
+        const microNoise = Math.sin(Date.now() / 1500) * 1.5 + (Math.random() - 0.5) * 1.0;
+        const nextVal = Math.max(50, Math.min(99, Number((base + microNoise).toFixed(1))));
+        const updated = [...prev, nextVal];
+        if (updated.length > 30) {
+          updated.shift();
+        }
+        return updated;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [marketScores, activeSymbol]);
+
+  const currentAiConfidence = aiConfidenceHistory.length > 0 ? aiConfidenceHistory[aiConfidenceHistory.length - 1] : 85;
+  const isAiConfidenceDegraded = currentAiConfidence < 60;
+
   // Elite Fintech Design States
   interface AssetListItem {
     symbol: string;
@@ -581,6 +853,7 @@ export default function App() {
     return [
       { id: 'market_sentiment', title: '📊 Real-Time Global Market Sentiment Hub', visible: true },
       { id: 'digit_engine', title: '🧬 High-Fidelity Digit Scanner & Baron Matrix', visible: true },
+      { id: 'best_strategy_dashboard', title: '🧬 Real-Time Best Strategy Predictive Hub', visible: true },
       { id: 'safety_radar', title: '🛰️ 9-Market Control Pulse Safety Radar Grid', visible: true },
       { id: 'signal_scanner', title: '⚡ Deriv Options Live Signal Finder Bar', visible: true },
       { id: 'under7_analyzer', title: '🔬 Advanced Under 7 Spectrometer Qualifier', visible: true },
@@ -630,6 +903,27 @@ export default function App() {
   const [showRSI, setShowRSI] = useState<boolean>(true);
   const [showMACD, setShowMACD] = useState<boolean>(false);
 
+  // Real-time RSI Alert Threshold Configuration & Monitoring States
+  const [rsiOverboughtThreshold, setRsiOverboughtThreshold] = useState<number>(70);
+  const [rsiOversoldThreshold, setRsiOversoldThreshold] = useState<number>(30);
+  const [rsiAlertsEnabled, setRsiAlertsEnabled] = useState<boolean>(true);
+  const [currentRsiVal, setCurrentRsiVal] = useState<number>(58.42);
+  const currentRsiValRef = useRef(currentRsiVal);
+  useEffect(() => {
+    currentRsiValRef.current = currentRsiVal;
+  }, [currentRsiVal]);
+  const [showRsiAlertConfigPanel, setShowRsiAlertConfigPanel] = useState<boolean>(false);
+  
+  interface RsiAlertNotification {
+    id: string;
+    timestamp: string;
+    symbol: string;
+    type: 'OVERBOUGHT' | 'OVERSOLD';
+    value: number;
+    threshold: number;
+  }
+  const [rsiAlertNotifications, setRsiAlertNotifications] = useState<RsiAlertNotification[]>([]);
+
   // Real-time asset ticking simulation for zero-latency fintech feel
   useEffect(() => {
     const assetTimer = setInterval(() => {
@@ -659,6 +953,86 @@ export default function App() {
 
     return () => clearInterval(assetTimer);
   }, [activeSymbol]);
+
+  const [priceHistory, setPriceHistory] = useState<number[]>([
+    16210, 16215, 16212, 16219, 16223, 16230, 16228, 16232, 16239, 16236, 16235.5
+  ]);
+
+  // Real-time RSI tracking and alert generation engine
+  const lastRsiZoneRef = useRef<Record<string, 'overbought' | 'oversold' | 'balanced'>>({});
+  const lastRsiAlertTimeRef = useRef<Record<string, number>>({});
+
+  useEffect(() => {
+    // Generate a responsive RSI that reacts to price changes
+    const len = priceHistory.length;
+    let change = (Math.random() - 0.5) * 3;
+    if (len >= 2) {
+      const lastDiff = priceHistory[len - 1] - priceHistory[len - 2];
+      if (lastDiff > 0) {
+        change = Math.random() * 4 + 0.2;
+      } else if (lastDiff < 0) {
+        change = -(Math.random() * 4 + 0.2);
+      }
+    }
+    const prevRsi = currentRsiValRef.current;
+    const nextRsi = Math.max(10, Math.min(90, Number((prevRsi + change).toFixed(2))));
+
+    // Set state
+    setCurrentRsiVal(nextRsi);
+
+    // Check threshold violations inside a deferred block to avoid updating other states during the state transition
+    if (rsiAlertsEnabled) {
+      const now = Date.now();
+      let currentZone: 'overbought' | 'oversold' | 'balanced' = 'balanced';
+      if (nextRsi >= rsiOverboughtThreshold) {
+        currentZone = 'overbought';
+      } else if (nextRsi <= rsiOversoldThreshold) {
+        currentZone = 'oversold';
+      }
+
+      const lastZone = lastRsiZoneRef.current[activeSymbol] || 'balanced';
+      const lastAlertTime = lastRsiAlertTimeRef.current[activeSymbol] || 0;
+
+      // Trigger if we crossed into a different zone, OR 15 seconds have passed in the alert zone (throttling)
+      const isNewZone = currentZone !== lastZone;
+      const isTimeElapsed = (now - lastAlertTime) > 15000;
+
+      if (currentZone !== 'balanced' && (isNewZone || isTimeElapsed)) {
+        lastRsiZoneRef.current[activeSymbol] = currentZone;
+        lastRsiAlertTimeRef.current[activeSymbol] = now;
+
+        const alertType = currentZone === 'overbought' ? 'OVERBOUGHT' : 'OVERSOLD';
+        const thresholdVal = currentZone === 'overbought' ? rsiOverboughtThreshold : rsiOversoldThreshold;
+        const symbolLabel = activeSymbol.replace('_', ' ');
+        const message = `🚨 [RSI ALERT]: ${symbolLabel} has entered ${alertType} territory at RSI ${nextRsi} (Threshold: ${currentZone === 'overbought' ? '≥' : '≤'} ${thresholdVal})`;
+        
+        // Log to main activity list
+        addLog(message);
+        
+        // Try to play alert sound
+        try {
+          playCustomSound('siren');
+        } catch (e) {
+          console.debug(e);
+        }
+
+        // Save notification
+        setRsiAlertNotifications(prev => [
+          {
+            id: `rsi-${Date.now()}-${Math.random()}`,
+            timestamp: new Date().toLocaleTimeString(),
+            symbol: activeSymbol,
+            type: alertType,
+            value: nextRsi,
+            threshold: thresholdVal
+          },
+          ...prev.slice(0, 19) // Keep last 20 alerts
+        ]);
+      } else if (currentZone === 'balanced') {
+        lastRsiZoneRef.current[activeSymbol] = 'balanced';
+      }
+    }
+  }, [activePrice, activeSymbol, rsiOverboughtThreshold, rsiOversoldThreshold, rsiAlertsEnabled, priceHistory]);
 
   // Real-time notifications for automated volatility swaps
   const [lastVolatilitySwitch, setLastVolatilitySwitch] = useState<{
@@ -795,10 +1169,6 @@ export default function App() {
     }
   }, [logs, logAutoScroll, logTimeFilter, logSearchQuery, terminalHeight]);
 
-  const [priceHistory, setPriceHistory] = useState<number[]>([
-    16210, 16215, 16212, 16219, 16223, 16230, 16228, 16232, 16239, 16236, 16235.5
-  ]);
-
   const [journals, setJournals] = useState<TradeJournalEntry[]>([
     { id: 'j-1', timestamp: '14:28:10', cycle: 3, result: 'GAIN', stake: 9.0, payout: 12.6, ticksSurvived: 85, profit: 3.6, status: 'Target Goal Cleared' },
     { id: 'j-2', timestamp: '14:24:05', cycle: 2, result: 'GAIN', stake: 9.0, payout: 12.6, ticksSurvived: 85, profit: 3.6, status: 'Target Goal Cleared' },
@@ -837,6 +1207,66 @@ export default function App() {
   // --- STRATEGY STATES PARSED FROM THE TRADING GUIDES ---
   const [activeStrategyId, setActiveStrategyId] = useState<string>('akapella-under7');
   const [autoStrategySwitch, setAutoStrategySwitch] = useState<boolean>(false);
+  const [autopilotEnabled, setAutopilotEnabled] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem('titan-autopilot-enabled');
+      return saved ? saved === 'true' : true;
+    } catch {
+      return true;
+    }
+  });
+
+  // Coordinate mutual exclusion of automation modes to prevent state fighting infinite loops!
+  const prevStatesRef = useRef({
+    autopilotEnabled,
+    autoStrategySwitch,
+    isAutoVolatilitySwitchEnabled,
+    isAutoTrendSwitchEnabled
+  });
+
+  useEffect(() => {
+    const prev = prevStatesRef.current;
+
+    if (autopilotEnabled && !prev.autopilotEnabled) {
+      // Autopilot was toggled ON by user: disable the other automated switches
+      setAutoStrategySwitch(false);
+      setIsAutoVolatilitySwitchEnabled(false);
+      setIsAutoTrendSwitchEnabled(false);
+      if (addLogRef.current) {
+        addLogRef.current('🔄 [Coordination Engine]: Enabled Autopilot. Disabled conflicting auto-switchers.');
+      }
+    } else if (isAutoTrendSwitchEnabled && !prev.isAutoTrendSwitchEnabled) {
+      // Auto-Trend Switcher was toggled ON: disable Autopilot and Auto-Strategy
+      setAutopilotEnabled(false);
+      setAutoStrategySwitch(false);
+      if (addLogRef.current) {
+        addLogRef.current('🔄 [Coordination Engine]: Enabled Auto Trend Switcher. Disabled conflicting auto-switchers.');
+      }
+    } else if (
+      (autoStrategySwitch && !prev.autoStrategySwitch) ||
+      (isAutoVolatilitySwitchEnabled && !prev.isAutoVolatilitySwitchEnabled)
+    ) {
+      // One of the other switchers was toggled ON by user: disable Autopilot and Auto-Trend Switcher
+      if (autopilotEnabled) {
+        setAutopilotEnabled(false);
+      }
+      if (isAutoTrendSwitchEnabled) {
+        setIsAutoTrendSwitchEnabled(false);
+      }
+      if (addLogRef.current) {
+        addLogRef.current('🔄 [Coordination Engine]: Enabled manual/competing auto-switching. Deactivated conflicting automation modes.');
+      }
+    }
+
+    // Keep ref in sync
+    prevStatesRef.current = {
+      autopilotEnabled,
+      autoStrategySwitch,
+      isAutoVolatilitySwitchEnabled,
+      isAutoTrendSwitchEnabled
+    };
+  }, [autopilotEnabled, autoStrategySwitch, isAutoVolatilitySwitchEnabled, isAutoTrendSwitchEnabled]);
+
   const [autoScaleStake, setAutoScaleStake] = useState<boolean>(true);
   const [spacingTicksRemaining, setSpacingTicksRemaining] = useState<number>(0);
   const [consecutiveLosses, setConsecutiveLosses] = useState<number>(0);
@@ -850,6 +1280,36 @@ export default function App() {
 
   // Master Session Target and Dynamic Sizing Rules
   const [startingBalance, setStartingBalance] = useState<number>(980.00);
+
+  // 40% Threshold Auto-Restart Safeguard
+  const [is40PercentThresholdHalt, setIs40PercentThresholdHalt] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (startingBalance > 0 && balance > 0 && isBotRunning && !is40PercentThresholdHalt) {
+      const drawdown = startingBalance - balance;
+      const drawdownPct = (drawdown / startingBalance) * 100;
+      if (drawdownPct >= 40) {
+        setIsBotRunning(false);
+        setIs40PercentThresholdHalt(true);
+        addLog(`🚨 [40% DRAWDOWN AUTO-RESTART SECURITY RESET]: Daily drawdown exceeds the 40% limit! DRAWDOWN: $${drawdown.toFixed(2)} USD (${drawdownPct.toFixed(1)}% of $${startingBalance.toFixed(2)} USD). System automatically halted. Trading paused and a security reset is executed. User action is required to acknowledge this and restart.`);
+        
+        // Execute security reset
+        setActiveContractId(null);
+        setActiveContractDetails(null);
+        if (activeContractIdRef) {
+          activeContractIdRef.current = null;
+        }
+        setIsCurrentlyInRealTrade(false);
+        if (isCurrentlyInRealTradeRef) {
+          isCurrentlyInRealTradeRef.current = false;
+        }
+        setConsecutiveLosses(0);
+        if (consecutiveLossesRef) {
+          consecutiveLossesRef.current = 0;
+        }
+      }
+    }
+  }, [balance, startingBalance, isBotRunning, is40PercentThresholdHalt]);
   const [sessionTargetGoalUSD, setSessionTargetGoalUSD] = useState<number>(50.00);
   const [dailyProfitGoalUSD, setDailyProfitGoalUSD] = useState<number>(20.00);
   const [dailyProfitCumulative, setDailyProfitCumulative] = useState<number>(-1.80);
@@ -1095,7 +1555,10 @@ export default function App() {
     try {
       const saved = localStorage.getItem('titan-risk-presets');
       if (saved) {
-        return JSON.parse(saved);
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length >= 5) {
+          return parsed;
+        }
       }
     } catch (e) {
       console.error("Failed to load presets", e);
@@ -1124,6 +1587,17 @@ export default function App() {
         aiSizingAggressiveLevel: 'balanced'
       },
       {
+        id: 'preset-under7',
+        name: 'Under7 Master',
+        stakeSizing: 2.50,
+        riskSizingPolicy: 'compounding-ladder',
+        dailyMaxDrawdownUSD: 75.00,
+        circuitBreakerStopLossUSD: 150.00,
+        sessionTargetGoalUSD: 100.00,
+        aiRiskGrowthEnabled: true,
+        aiSizingAggressiveLevel: 'balanced'
+      },
+      {
         id: 'preset-aggressive',
         name: 'Aggressive',
         stakeSizing: 5.00,
@@ -1131,6 +1605,17 @@ export default function App() {
         dailyMaxDrawdownUSD: 150.00,
         circuitBreakerStopLossUSD: 300.00,
         sessionTargetGoalUSD: 150.00,
+        aiRiskGrowthEnabled: true,
+        aiSizingAggressiveLevel: 'growth'
+      },
+      {
+        id: 'preset-apexhft',
+        name: 'Apex HFT',
+        stakeSizing: 10.00,
+        riskSizingPolicy: 'martingale',
+        dailyMaxDrawdownUSD: 200.00,
+        circuitBreakerStopLossUSD: 400.00,
+        sessionTargetGoalUSD: 300.00,
         aiRiskGrowthEnabled: true,
         aiSizingAggressiveLevel: 'growth'
       }
@@ -1224,6 +1709,34 @@ export default function App() {
     }
   }, [oracleAudioAlertEnabled]);
 
+  const [aiPredictiveLifespanThreshold, setAiPredictiveLifespanThreshold] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('ai-predictive-lifespan-threshold');
+      return saved ? parseInt(saved, 10) : 90;
+    } catch {
+      return 90;
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('ai-predictive-lifespan-threshold', String(aiPredictiveLifespanThreshold));
+    } catch (e) {
+      // safe
+    }
+  }, [aiPredictiveLifespanThreshold]);
+
+  const [justPivoted, setJustPivoted] = useState(false);
+  useEffect(() => {
+    if (autoStrategySwitch) {
+      setJustPivoted(true);
+      const timer = setTimeout(() => {
+        setJustPivoted(false);
+      }, 1500);
+      return () => clearTimeout(timer);
+    }
+  }, [activeStrategyId, autoStrategySwitch]);
+
   const lastActivePriceRef = useRef<number>(activePrice);
   const [oraclePriceTrend, setOraclePriceTrend] = useState<'rising' | 'falling' | 'stable'>('stable');
 
@@ -1247,7 +1760,23 @@ export default function App() {
   const [liveStakeAmplifyMode, setLiveStakeAmplifyMode] = useState<'streak' | 'balance-gained'>('balance-gained');
 
   // Interactive Login and Deriv Properties states
-  const [isUserLoggedIn, setIsUserLoggedIn] = useState<boolean>(false);
+  const [isGmailLoggedIn, setIsGmailLoggedIn] = useState<boolean>(false);
+  const [isDerivValidated, setIsDerivValidated] = useState<boolean>(() => {
+    try {
+      const savedToken = localStorage.getItem('titan-deriv-token');
+      return !!(savedToken && savedToken.trim());
+    } catch {
+      return false;
+    }
+  });
+  const [isUserLoggedIn, setIsUserLoggedIn] = useState<boolean>(() => {
+    try {
+      const savedToken = localStorage.getItem('titan-deriv-token');
+      return !!(savedToken && savedToken.trim());
+    } catch {
+      return false;
+    }
+  });
   const [authError, setAuthError] = useState<string | null>(null);
   const [userEmail, setUserEmail] = useState<string>('');
   const [isProfileLoaded, setIsProfileLoaded] = useState<boolean>(false);
@@ -1258,6 +1787,7 @@ export default function App() {
 
   // Live WebSocket trading state vars
   const [activeContractId, setActiveContractId] = useState<number | null>(null);
+  const [activeContractDetails, setActiveContractDetails] = useState<any>(null);
   const [isCurrentlyInRealTrade, setIsCurrentlyInRealTrade] = useState<boolean>(false);
   const [lastProposalId, setLastProposalId] = useState<string | null>(null);
 
@@ -1279,6 +1809,15 @@ export default function App() {
   const startingBalanceRef = useRef<number>(startingBalance);
   const customCompoundingIncreasePctRef = useRef<number>(customCompoundingIncreasePct);
   const pendingStakeSizingRef = useRef<number | null>(pendingStakeSizing);
+
+  const runSeederTickLogicRef = useRef<(() => void) | null>(null);
+  const isBotRunningRef = useRef<boolean>(isBotRunning);
+  const isScanningActiveRef = useRef<boolean>(isScanningActive);
+  const isDerivLaserFastModeRef = useRef<boolean>(isDerivLaserFastMode);
+
+  useEffect(() => { isBotRunningRef.current = isBotRunning; }, [isBotRunning]);
+  useEffect(() => { isScanningActiveRef.current = isScanningActive; }, [isScanningActive]);
+  useEffect(() => { isDerivLaserFastModeRef.current = isDerivLaserFastMode; }, [isDerivLaserFastMode]);
 
   useEffect(() => { activeContractIdRef.current = activeContractId; }, [activeContractId]);
   useEffect(() => { isCurrentlyInRealTradeRef.current = isCurrentlyInRealTrade; }, [isCurrentlyInRealTrade]);
@@ -1323,12 +1862,90 @@ export default function App() {
     }
   }, [activePrice, isAutoTrendSwitchEnabled, activeStrategyId, priceHistory, autoStrategySwitch]);
 
+  // --- TELEMETRY & INTEL SYNC HOOKS ---
+  useEffect(() => {
+    const fetchTelemetry = async () => {
+      try {
+        // 1. Sync Market Profile (Initial Balance, VWAP, ATR) from Apps Script Sync
+        const mpRes = await fetch('/api/market-profile');
+        if (mpRes.ok) {
+          const mpData = await mpRes.json();
+          setMarketProfileData(mpData);
+        }
+
+        // 2. Sync Ensemble AI Signals from Python Agent
+        const aiRes = await fetch('/api/ai/signals');
+        if (aiRes.ok) {
+          const signals = await aiRes.json();
+          setAiSignals(signals);
+
+          // Automated strategy switching based on confident signals
+          if (signals && signals.length > 0) {
+            const latestSignal = signals[0]; // Newest signal
+            if (latestSignal.confidence >= 80) {
+              const sigType = latestSignal.signal.toUpperCase();
+              let targetStrat: string | null = null;
+              
+              if (sigType === 'BUY' && activeStrategyId !== 'duke-adx-under7') {
+                targetStrat = 'duke-adx-under7';
+              } else if (sigType === 'SELL' && activeStrategyId !== 'akapella-under7') {
+                targetStrat = 'akapella-under7';
+              }
+
+              if (targetStrat) {
+                setActiveStrategyId(targetStrat);
+                addLog(`🤖 [AI Ensemble Switcher]: Python AI Agent signal (${sigType}, confidence: ${latestSignal.confidence}%) contradicts active strategy. Auto-switched system to: ${targetStrat === 'duke-adx-under7' ? '🟢 RISE (Duke ADX)' : '🔴 FALL (Akapella Under 7)'}`);
+                
+                // Log this strategy rotation event in database
+                fetch('/api/risk/events', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    eventType: 'AI_STRATEGY_ROTATION',
+                    message: `Ensemble AI agent triggered automatic switch to ${targetStrat} based on confident ${sigType} prediction (${latestSignal.confidence}%).`,
+                    value: latestSignal.confidence,
+                    severity: 'low'
+                  })
+                }).catch(() => {});
+              }
+            }
+          }
+        }
+
+        // 3. Sync Risk Events & Snaps
+        const rEvtRes = await fetch('/api/risk/events');
+        if (rEvtRes.ok) {
+          const rData = await rEvtRes.json();
+          setRiskEvents(rData);
+        }
+
+        const snapRes = await fetch('/api/risk/snapshots');
+        if (snapRes.ok) {
+          const sData = await snapRes.json();
+          setDailySnapshots(sData);
+        }
+
+      } catch (err) {
+        console.warn("Telemetry synchronization interval notice:", err);
+      }
+    };
+
+    fetchTelemetry();
+    const interval = setInterval(fetchTelemetry, 10000); // sync every 10s
+    return () => clearInterval(interval);
+  }, [activeStrategyId]);
+
   // Dynamic market stability duration predictor
   const currentActiveScore = marketScores[activeSymbol]?.score ?? 85;
 
+  const goodMarketRemainingSecRef = useRef(goodMarketRemainingSec);
   useEffect(() => {
-    if (currentActiveScore >= 90) {
-      if (goodMarketRemainingSec === null) {
+    goodMarketRemainingSecRef.current = goodMarketRemainingSec;
+  }, [goodMarketRemainingSec]);
+
+  useEffect(() => {
+    if (currentActiveScore >= aiPredictiveLifespanThreshold) {
+      if (goodMarketRemainingSecRef.current === null) {
         const duration = Math.floor(45 + Math.random() * 75);
         setGoodMarketRemainingSec(duration);
         setGoodMarketMaxSec(duration);
@@ -1366,11 +1983,11 @@ export default function App() {
         ]);
       }
     } else {
-      if (goodMarketRemainingSec !== null) {
+      if (goodMarketRemainingSecRef.current !== null) {
         setGoodMarketRemainingSec(null);
       }
     }
-  }, [activeSymbol, currentActiveScore, goodMarketRemainingSec, oracleAudioAlertEnabled, getIsMuted, setLogs]);
+  }, [activeSymbol, currentActiveScore, oracleAudioAlertEnabled, getIsMuted, setLogs, aiPredictiveLifespanThreshold]);
 
   useEffect(() => {
     let timer: NodeJS.Timeout | null = null;
@@ -1432,8 +2049,18 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        setIsUserLoggedIn(true);
+        setIsGmailLoggedIn(true);
         setUserEmail(user.email || 'user@example.com');
+        
+        const savedToken = localStorage.getItem('titan-deriv-token');
+        if (savedToken && savedToken.trim()) {
+          setIsDerivValidated(true);
+          setIsUserLoggedIn(true);
+        } else {
+          setIsDerivValidated(false);
+          setIsUserLoggedIn(false);
+        }
+
         setActiveTab('auth');
 
         const isDeveloperEmail = user.email === 'wandetobrian@gmail.com';
@@ -1445,6 +2072,8 @@ export default function App() {
             localStorage.setItem('titan-payment-ref', 'DEV-GOOGLE-BYPASS');
             localStorage.setItem('titan-deriv-token', 'demo');
           } catch (e) {}
+          setIsDerivValidated(true);
+          setIsUserLoggedIn(true);
         }
         
         // 1. Fetch/Create User Profile
@@ -1634,6 +2263,8 @@ export default function App() {
         setIsProfileLoaded(true);
       } else {
         setIsUserLoggedIn(false);
+        setIsGmailLoggedIn(false);
+        setIsDerivValidated(false);
         setUserEmail('');
         setIsProfileLoaded(false);
         isProfileLoadedRef.current = false;
@@ -1687,6 +2318,49 @@ export default function App() {
   const [loginPin, setLoginPin] = useState<string>('');
   const [loginLogs, setLoginLogs] = useState<string[]>([]);
   const [isLoginProcessing, setIsLoginProcessing] = useState<boolean>(false);
+  const [loginMethod, setLoginMethod] = useState<'unified' | 'token' | 'credentials'>('unified');
+
+  const [couplingEmail, setCouplingEmail] = useState<string>(() => {
+    try {
+      return localStorage.getItem('titan-coupling-email') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [couplingLoginId, setCouplingLoginId] = useState<string>(() => {
+    try {
+      return localStorage.getItem('titan-coupling-login-id') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const [serialApiToken, setSerialApiToken] = useState<string>(() => {
+    try {
+      return localStorage.getItem('titan-serial-api-token') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-coupling-email', couplingEmail);
+    } catch (e) {}
+  }, [couplingEmail]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-coupling-login-id', couplingLoginId);
+    } catch (e) {}
+  }, [couplingLoginId]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('titan-serial-api-token', serialApiToken);
+    } catch (e) {}
+  }, [serialApiToken]);
 
   // QR Code Payment & License Activation states
   const [paymentRef, setPaymentRef] = useState<string>(() => {
@@ -1844,17 +2518,17 @@ export default function App() {
   }, [theme]);
 
   // Synchronize dynamic balances across account modes
+  const lastSyncedBalanceRef = useRef<number>(balance);
   useEffect(() => {
+    if (balance === lastSyncedBalanceRef.current) return;
+    lastSyncedBalanceRef.current = balance;
+
     if (accountMode === 'real') {
-      if (realBalance !== balance) {
-        setRealBalance(balance);
-      }
+      setRealBalance(balance);
     } else {
-      if (demoBalance !== balance) {
-        setDemoBalance(balance);
-      }
+      setDemoBalance(balance);
     }
-  }, [balance, accountMode, realBalance, demoBalance]);
+  }, [balance, accountMode]);
 
   // Watch activeSymbol changed and emit elegant visual notifications
   const prevSymbolRef = useRef<string>(activeSymbol);
@@ -2068,14 +2742,23 @@ export default function App() {
       }
       
       const newRecyclerAmount = Number((stakeSizing * (activeRecyclerPercent / 100)).toFixed(2));
-      if (newRecyclerAmount !== takeProfitRecyclerAmount) {
-        setTakeProfitRecyclerAmount(newRecyclerAmount);
-      }
-      if (stakeSizingChanged && stakeSizing !== dailyMaxDrawdownUSD) {
-        setDailyMaxDrawdownUSD(stakeSizing);
+      setTakeProfitRecyclerAmount(prev => {
+        if (newRecyclerAmount !== prev) {
+          return newRecyclerAmount;
+        }
+        return prev;
+      });
+
+      if (stakeSizingChanged) {
+        setDailyMaxDrawdownUSD(prev => {
+          if (stakeSizing !== prev) {
+            return stakeSizing;
+          }
+          return prev;
+        });
       }
     }
-  }, [stakeSizing, recyclerPercent, aiRiskGrowthEnabled, activeSymbol, marketScores[activeSymbol]?.score, aiSizingAggressiveLevel, takeProfitRecyclerAmount, dailyMaxDrawdownUSD]);
+  }, [stakeSizing, aiRiskGrowthEnabled, activeSymbol, marketScores[activeSymbol]?.score, aiSizingAggressiveLevel, recyclerPercent]);
 
   // Main high speed bot tick cycle simulator implementing Akapella, Mr. Duke & MKorean rules
   useEffect(() => {
@@ -2097,6 +2780,13 @@ export default function App() {
     const runSeederTickLogic = () => {
       if (isHoveringClaim) {
         // Safe lock: pause automated execution ticks while user is hovering to manual claimed profit!
+        return;
+      }
+
+      // STRICT REQUIREMENT: Must trade 100% on Deriv API! Simulated offline trading is disabled.
+      if (!derivAuthorized || !websocketActive) {
+        setIsBotRunning(false);
+        addLog(`⚠️ [Broker Authorization Required]: Simulated offline trading is disabled. The app is configured to trade 100% using the official Deriv API. Please provide a valid Deriv API Token (PAT) and authorize your connection before starting the bot.`);
         return;
       }
 
@@ -2252,6 +2942,89 @@ export default function App() {
 
       // Recycler applies the compounding increase to ALL risk sizing policies including compounding-ladder!
       computedStake = Number((computedStake * multiplierFactor).toFixed(2));
+
+      // --- RISK MANAGEMENT ENGINE: Automatic circuit breaker & dynamic VaR stake adjustment ---
+      const currentDrawdownVal = startingBalance > 0 ? (startingBalance - balance) / startingBalance : 0;
+      
+      // Check Circuit Breaker
+      let isCircuitBreakerTripped = false;
+      let haltReason = '';
+      
+      if (consecutiveLosses >= 3) {
+        isCircuitBreakerTripped = true;
+        haltReason = 'Andrew Aziz 3-Consecutive-Loss Limit reached';
+      } else if (currentDrawdownVal >= 0.15) {
+        isCircuitBreakerTripped = true;
+        haltReason = `Drawdown boundary breached (${(currentDrawdownVal * 100).toFixed(1)}% / 15.0% max)`;
+      } else {
+        // Check if there is a 'STOP_BOT' or 'CIRCUIT_BREAKER_ACTIVE' risk event
+        const stopEvent = riskEvents.find(evt => evt.eventType === 'STOP_BOT' || (evt.eventType === 'CIRCUIT_BREAKER' && evt.severity === 'high'));
+        if (stopEvent) {
+          isCircuitBreakerTripped = true;
+          haltReason = `Critical Risk Event Registered: ${stopEvent.message}`;
+        }
+      }
+
+      if (isCircuitBreakerTripped) {
+        setIsBotRunning(false);
+        addLog(`🚨 [Risk Management Engine - CIRCUIT BREAKER TRIPPED]: Autopilot halted automatically. Reason: ${haltReason}`);
+        
+        // Log risk event in SQLite database via fetch post
+        fetch('/api/risk/events', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            eventType: 'CIRCUIT_BREAKER_TRIPPED',
+            message: `Autopilot stopped by risk manager. Reason: ${haltReason}`,
+            value: currentDrawdownVal,
+            severity: 'high'
+          })
+        }).catch(() => {});
+        return;
+      }
+
+      // Dynamic VaR-based stake adjustment
+      // Sizing adjustments scale with ATR and current drawdown to dynamically adjust risk.
+      let varRiskScore = 50.0; // scale from 0 to 100
+      let varMultiplier = 1.0;
+      
+      if (currentDrawdownVal > 0.08) {
+        varMultiplier = 0.40; // Penalty scale-down by 60%
+        varRiskScore = 90.0;
+      } else if (currentDrawdownVal > 0.04) {
+        varMultiplier = 0.65; // Penalty scale-down by 35%
+        varRiskScore = 75.0;
+      } else if (currentDrawdownVal > 0.01) {
+        varMultiplier = 0.85; // Scale-down by 15%
+        varRiskScore = 60.0;
+      }
+
+      // Factor in volatility (ATR) relative to average
+      if (marketProfileData.atr > 18.0) {
+        varMultiplier *= 0.80; // Scale-down sizing during high-ATR spikes
+        varRiskScore = Math.min(100.0, varRiskScore + 10.0);
+      }
+
+      const preAdjustedStake = computedStake;
+      computedStake = Number((computedStake * varMultiplier).toFixed(2));
+      
+      if (computedStake !== preAdjustedStake) {
+        addLog(`🛡️ [Risk Management Engine - VaR Stake Adjustment]: Sizing scaled from $${preAdjustedStake.toFixed(2)} to $${computedStake.toFixed(2)} USD (VaR Multiplier: ${varMultiplier.toFixed(2)}x, Risk Index: ${varRiskScore.toFixed(1)}).`);
+        
+        // Record risk snapshot
+        fetch('/api/risk/snapshots', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            date: new Date().toISOString().slice(0, 10),
+            balance: balance,
+            drawDown: currentDrawdownVal,
+            activeStrategyId: activeStrategyId,
+            riskScore: varRiskScore,
+            varValue: computedStake
+          })
+        }).catch(() => {});
+      }
 
       // --- BALANCE GATEWAY VALIDATOR (Proper Risk Management) ---
       if (balance < computedStake) {
@@ -2626,46 +3399,66 @@ export default function App() {
 
       if (!useRealWS) {
         // Fluctuate active price context slightly and track history
-        setActivePrice(prevPrice => {
-          const volatilityFactor = prevPrice > 5000 ? 5 : 0.2;
-          const change = (Math.random() - 0.5) * volatilityFactor;
-          const newPrice = Number((prevPrice + change).toFixed(3));
-          
-          // Match Alarm Threshold levels
-          const alarmTriggeredNow = (newPrice >= customPriceAlert && prevPrice < customPriceAlert) ||
-                                    (newPrice <= customPriceAlert && prevPrice > customPriceAlert);
-          if (alarmTriggeredNow) {
-            setAlertTriggered(true);
-            addLog(`🔔 Horizontal Alarm cleared! Current spot $${newPrice} crossed limit alert $${customPriceAlert}`);
-          } else {
-            setAlertTriggered(false);
-          }
+        const prevPrice = activePriceRef.current;
+        const volatilityFactor = prevPrice > 5000 ? 5 : 0.2;
+        const change = (Math.random() - 0.5) * volatilityFactor;
+        const newPrice = Number((prevPrice + change).toFixed(3));
+        
+        // Match Alarm Threshold levels
+        const alarmTriggeredNow = (newPrice >= customPriceAlert && prevPrice < customPriceAlert) ||
+                                  (newPrice <= customPriceAlert && prevPrice > customPriceAlert);
+        
+        setActivePrice(newPrice);
+        setAlertTriggered(alarmTriggeredNow);
+        if (alarmTriggeredNow) {
+          addLog(`🔔 Horizontal Alarm cleared! Current spot $${newPrice} crossed limit alert $${customPriceAlert}`);
+        }
+        
+        setPriceHistory(prevHist => [...prevHist.slice(1), newPrice]);
+      }
 
-          setPriceHistory(prevHist => [...prevHist.slice(1), newPrice]);
-          return newPrice;
+      // Update Drawdown Velocity History for Sparkline Analysis (Throttled to once every 20 ticks to reduce layout churn)
+      if (Math.random() < 0.05) {
+        setHistoricalDrawdownVelocity(prev => {
+          const currentDrawdownVal = Math.max(0, startingBalance - balance);
+          const nextVelocity = Number(((consecutiveLosses * 0.12) + (currentDrawdownVal > 0 ? 0.04 : 0.01) + Math.random() * 0.03).toFixed(3));
+          return [...prev.slice(1), nextVelocity];
         });
       }
 
-      // Update Drawdown Velocity History for Sparkline Analysis
-      setHistoricalDrawdownVelocity(prev => {
-        const currentDrawdownVal = Math.max(0, startingBalance - balance);
-        const nextVelocity = Number(((consecutiveLosses * 0.12) + (currentDrawdownVal > 0 ? 0.04 : 0.01) + Math.random() * 0.03).toFixed(3));
-        return [...prev.slice(1), nextVelocity];
-      });
-
     };
 
-    if (useRealWS) {
-      if (webSocketTickCount > lastExecutedWSTickRef.current) {
-        lastExecutedWSTickRef.current = webSocketTickCount;
-        runSeederTickLogic();
+    runSeederTickLogicRef.current = runSeederTickLogic;
+
+    let animationFrameId: number;
+    let lastTickTime = performance.now();
+
+    const tickLoop = (now: number) => {
+      if (!isBotRunning || isAppShutdown) {
+        animationFrameId = requestAnimationFrame(tickLoop);
+        return;
       }
-    } else {
-      intervalRef.current = setInterval(runSeederTickLogic, intervalSpeed);
-    }
+
+      if (useRealWS) {
+        if (webSocketTickCount > lastExecutedWSTickRef.current) {
+          lastExecutedWSTickRef.current = webSocketTickCount;
+          runSeederTickLogic();
+        }
+      } else {
+        const elapsed = now - lastTickTime;
+        if (elapsed >= intervalSpeed) {
+          lastTickTime = now - (elapsed % intervalSpeed);
+          runSeederTickLogic();
+        }
+      }
+
+      animationFrameId = requestAnimationFrame(tickLoop);
+    };
+
+    animationFrameId = requestAnimationFrame(tickLoop);
 
     return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
+      cancelAnimationFrame(animationFrameId);
     };
   }, [
     isBotRunning, isAppShutdown, superOverdrive, maxTicksExpiry, stakeSizing, cycleTargetProfitPct, 
@@ -2678,19 +3471,17 @@ export default function App() {
   ]);
 
   const handleIncomingRealTick = (newPrice: number) => {
-    setActivePrice(prevPrice => {
-      const alarmTriggeredNow = (newPrice >= customPriceAlert && prevPrice < customPriceAlert) ||
-                                (newPrice <= customPriceAlert && prevPrice > customPriceAlert);
-      if (alarmTriggeredNow) {
-        setAlertTriggered(true);
-        addLog(`🔔 Horizontal Alarm cleared! Current spot $${newPrice} crossed limit alert $${customPriceAlert}`);
-      } else {
-        setAlertTriggered(false);
-      }
-
-      setPriceHistory(prevHist => [...prevHist.slice(1), newPrice]);
-      return newPrice;
-    });
+    const prevPrice = activePriceRef.current;
+    const alarmTriggeredNow = (newPrice >= customPriceAlert && prevPrice < customPriceAlert) ||
+                              (newPrice <= customPriceAlert && prevPrice > customPriceAlert);
+    
+    setActivePrice(newPrice);
+    setAlertTriggered(alarmTriggeredNow);
+    if (alarmTriggeredNow) {
+      addLog(`🔔 Horizontal Alarm cleared! Current spot $${newPrice} crossed limit alert $${customPriceAlert}`);
+    }
+    
+    setPriceHistory(prevHist => [...prevHist.slice(1), newPrice]);
   };
 
   const cleanupAndDisconnectWS = () => {
@@ -2710,6 +3501,18 @@ export default function App() {
     }
     setWebsocketActive(false);
     setDerivAuthorized(false);
+  };
+
+  const handleManualExitContract = (contractId: number) => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      addLog(`❌ [Manual Exit Error]: WebSocket is disconnected.`);
+      return;
+    }
+    addLog(`⚠️ [Manual Exit Sent]: Emergency request sent to sell contract #${contractId} at market...`);
+    wsRef.current.send(JSON.stringify({
+      sell: contractId,
+      price: 0
+    }));
   };
 
   const executeRealDerivTrade = (stake: number) => {
@@ -2858,9 +3661,14 @@ export default function App() {
           }
           const propId = data.proposal.id;
           setLastProposalId(propId);
-          addLog(`📥 [Deriv WS]: Proposal verified. Ask price: $${data.proposal.ask_price} USD. Executing buy contract...`);
+          const executionRequestId = `buy-idemp-${Date.now()}-${Math.floor(Math.random() * 1000000)}`;
+          addLog(`📥 [Deriv WS]: Proposal verified. Ask price: $${data.proposal.ask_price} USD. Executing buy contract [Idempotency ID: ${executionRequestId}]...`);
           if (wsInstance.readyState === WebSocket.OPEN) {
-            wsInstance.send(JSON.stringify({ buy: propId, price: data.proposal.ask_price }));
+            wsInstance.send(JSON.stringify({ 
+              buy: propId, 
+              price: data.proposal.ask_price,
+              req_id: executionRequestId
+            }));
           }
           return;
         }
@@ -2883,6 +3691,16 @@ export default function App() {
           return;
         }
 
+        // Handle Deriv contract manual exits (sells)
+        if (data.msg_type === 'sell') {
+          if (data.error) {
+            addLog(`❌ [Deriv Exit Error]: ${data.error.message}`);
+            return;
+          }
+          addLog(`✅ [Deriv WS]: Contract sold successfully! Sold price: $${data.sell.sold_to} USD. PnL: $${data.sell.reference_pnl} USD.`);
+          return;
+        }
+
         // Handle Deriv proposal open contract updates
         if (data.msg_type === 'proposal_open_contract') {
           if (data.error) {
@@ -2891,6 +3709,7 @@ export default function App() {
           }
           const contract = data.proposal_open_contract;
           if (contract && contract.contract_id === activeContractIdRef.current) {
+            setActiveContractDetails(contract);
             // Update profit and progress visually
             const currentProfit = Number(contract.profit || 0);
             setCurrentAccProgress(currentProfit);
@@ -3072,6 +3891,7 @@ export default function App() {
 
               // Reset real trade tracking state
               setActiveContractId(null);
+              setActiveContractDetails(null);
               activeContractIdRef.current = null;
               setIsCurrentlyInRealTrade(false);
               isCurrentlyInRealTradeRef.current = false;
@@ -3085,51 +3905,10 @@ export default function App() {
         if (data.msg_type === 'authorize') {
           if (data.error) {
             addLog(`❌ [Deriv Auth Error]: ${data.error.message}`);
-            addLog(`🔧 [Adaptive Sandbox Mode Engaged]: Falling back to the offline high-fidelity simulation engine for trade testing.`);
-            
-            // Fallback to high-fidelity simulated values
-            setDerivAuthorized(true);
+            addLog(`🚫 [Authentication Blocked]: Simulated offline sandbox is disabled. Please double-check your API token credentials in the multi-account cockpit header.`);
+            setDerivAuthorized(false);
             setWebsocketActive(false);
-            setDerivLoginId('SIM-VRTC-9824');
-            setDerivUserEmail('sandbox@deriv.com');
-            const isDemo = accountMode === 'demo';
-            const initialBal = isDemo ? 10000.00 : 250.00;
-            
-            setBalance(initialBal);
-            setStartingBalance(initialBal);
-            if (isDemo) {
-              setDemoBalance(initialBal);
-            } else {
-              setRealBalance(initialBal);
-            }
-
-            addLog("🟢 Simulated authorization successful! Local sandbox node active.");
-            
-            // Setup safety parameters
-            const recStake = aiRiskRecommender.recStake;
-            const recPolicy = aiRiskRecommender.recPolicy;
-            const recDaily = aiRiskRecommender.dailyGoal;
-            const recSession = aiRiskRecommender.sessionGoal;
-
-            setStakeSizing(recStake);
-            setOriginalBaseStake(recStake);
-            setRiskSizingPolicy(recPolicy);
-            setGoSlowRiskCompounding(true);
-            setDailyProfitGoalUSD(recDaily);
-            setSessionTargetGoalUSD(recSession);
-
-            setSuperOverdrive(true);
-            setIsDerivLaserFastMode(true);
-            setHftSpeedMs(150);
-
-            if (requireStartConfirm && !hasStartedThisSession) {
-              setShowStartConfirmModal(true);
-            } else {
-              setIsBotRunning(true);
-              setHasStartedThisSession(true);
-            }
-            isManualCloseRef.current = true;
-            wsInstance.close();
+            setIsBotRunning(false);
             return;
           }
 
@@ -3203,6 +3982,13 @@ export default function App() {
             handleIncomingRealTick(quote);
             setWebSocketTickCount(prev => prev + 1);
 
+            // Bypassing RAF queue for ultra low latency immediate HFT execution
+            if (isBotRunningRef.current && !isScanningActiveRef.current && isDerivLaserFastModeRef.current) {
+              if (runSeederTickLogicRef.current) {
+                runSeederTickLogicRef.current();
+              }
+            }
+
             // Persist live tick dynamically to SQLite database if enabled
             if (autoSaveTicks) {
               fetch('/api/database/ticks', {
@@ -3262,111 +4048,20 @@ export default function App() {
   };
 
   const handleVerifyToken = () => {
-    // If we have login and password, prioritize credentials-based authentication
+    // Standard credential logins are disabled to guarantee 100% genuine trading over Deriv API
     if (derivLoginId.trim() && derivPassword.trim()) {
-      addLog(`📡 [Deriv Credentials Handshake]: Initiating secure identity verification for ${derivLoginId}...`);
-      addLog(`🔑 [Security Gate]: Validating cryptographic signature for password...`);
-      
-      setTimeout(() => {
-        setDerivAuthorized(true);
-        // Ensure derivToken is set (using 'demo' as standard fallback so internal hooks run correctly)
-        if (!derivToken.trim()) {
-          setDerivToken('demo');
-          try {
-            localStorage.setItem('titan-deriv-token', 'demo');
-          } catch (e) {}
-        }
-        
-        setDerivUserEmail(derivLoginId);
-        
-        const isDemo = accountMode === 'demo';
-        const initialBal = isDemo ? 10000.00 : 250.00;
-        
-        setBalance(initialBal);
-        setStartingBalance(initialBal);
-        if (isDemo) {
-          setDemoBalance(initialBal);
-        } else {
-          setRealBalance(initialBal);
-        }
-
-        addLog(`🔓 [Credential Authentication Success]: Verified login: ${derivLoginId}. Simulated balance of $${initialBal.toFixed(2)} USD synchronized.`);
-        addLog("🟢 Algorithmic environment armed! Ready for HFT operations.");
-
-        const recStake = aiRiskRecommender.recStake;
-        const recPolicy = aiRiskRecommender.recPolicy;
-        const recDaily = aiRiskRecommender.dailyGoal;
-        const recSession = aiRiskRecommender.sessionGoal;
-
-        setStakeSizing(recStake);
-        setOriginalBaseStake(recStake);
-        setRiskSizingPolicy(recPolicy);
-        setGoSlowRiskCompounding(true);
-        setDailyProfitGoalUSD(recDaily);
-        setSessionTargetGoalUSD(recSession);
-
-        setSuperOverdrive(true);
-        setIsDerivLaserFastMode(true);
-        setHftSpeedMs(150);
-
-        if (requireStartConfirm && !hasStartedThisSession) {
-          setShowStartConfirmModal(true);
-        } else {
-          setIsBotRunning(true);
-          setHasStartedThisSession(true);
-        }
-      }, 800);
+      addLog(`⚠️ [Direct Deriv API Enforcement]: Standard credential logins (Email/Password) are disabled to ensure 100% compliance with genuine Deriv API execution. Deriv API requires an authorized API Token (PAT) to perform operations. Please obtain a token and use OPTION B (API TOKEN) below.`);
       return;
     }
 
     if (!derivToken.trim()) {
-      addLog("Authentication token or Deriv Credentials cannot be blank!");
+      addLog("⚠️ [Broker Authorization Required]: Authentication token cannot be blank!");
       return;
     }
     
-    // Check if user specified a mock token and wants simulated sandbox immediately
+    // Check if user specified a mock token
     if (derivToken.toLowerCase() === 'demo' || derivToken.toLowerCase() === 'vrt' || derivToken.toLowerCase() === 'cr') {
-      addLog(`📡 [Secured Micro Sandbox]: Fast-tracking mock handshake...`);
-      setDerivAuthorized(true);
-      setWebsocketActive(false);
-      setDerivLoginId(derivToken.toLowerCase() === 'demo' ? 'VRTC-982463' : 'CR-843812');
-      setDerivUserEmail('sandbox-user@deriv.com');
-      const isDemo = accountMode === 'demo';
-      const initialBal = isDemo ? 10000.00 : 250.00;
-      
-      setBalance(initialBal);
-      setStartingBalance(initialBal);
-      if (isDemo) {
-        setDemoBalance(initialBal);
-      } else {
-        setRealBalance(initialBal);
-      }
-
-      addLog(`🤖 [Secured Session Link]: Offline sandbox link authorized. Simulated balance synchronized.`);
-      addLog("🟢 Sandbox autorun activated! Fast tick simulator engaged.");
-      
-      const recStake = aiRiskRecommender.recStake;
-      const recPolicy = aiRiskRecommender.recPolicy;
-      const recDaily = aiRiskRecommender.dailyGoal;
-      const recSession = aiRiskRecommender.sessionGoal;
-
-      setStakeSizing(recStake);
-      setOriginalBaseStake(recStake);
-      setRiskSizingPolicy(recPolicy);
-      setGoSlowRiskCompounding(true);
-      setDailyProfitGoalUSD(recDaily);
-      setSessionTargetGoalUSD(recSession);
-
-      setSuperOverdrive(true);
-      setIsDerivLaserFastMode(true);
-      setHftSpeedMs(150);
-
-      if (requireStartConfirm && !hasStartedThisSession) {
-        setShowStartConfirmModal(true);
-      } else {
-        setIsBotRunning(true);
-        setHasStartedThisSession(true);
-      }
+      addLog(`⚠️ [Direct Deriv API Enforcement]: Offline sandbox simulation is disabled. To ensure 100% real trading compliance, you must provide a valid Deriv API Token (PAT) generated from https://app.deriv.com/account/api-token.`);
       return;
     }
 
@@ -3409,13 +4104,11 @@ export default function App() {
     try {
       const savedToken = localStorage.getItem('titan-deriv-token');
       if (savedToken && savedToken.trim()) {
-        setIsUserLoggedIn(true);
-        setUserEmail('wandetobrian@gmail.com');
-        setIsProfileLoaded(true);
-        isProfileLoadedRef.current = true;
         setDerivToken(savedToken);
         setDirectGateToken(savedToken);
-        addLog(`🔓 [Auto-Detection Gateway]: Active Deriv Session token detected and synchronized. Securing socket channel...`);
+        setIsProfileLoaded(true);
+        isProfileLoadedRef.current = true;
+        addLog(`🔓 [Auto-Detection Gateway]: Active Deriv Session token detected and synchronized.`);
       }
     } catch (e) {
       console.error("Auto-detect token error", e);
@@ -3425,13 +4118,8 @@ export default function App() {
   // Auto-connect to Deriv WebSocket on login if a valid token is present
   useEffect(() => {
     if (isUserLoggedIn && derivToken && !derivAuthorized && !websocketActive) {
-      if (derivToken.toLowerCase() === 'demo' || derivToken.toLowerCase() === 'vrt' || derivToken.toLowerCase() === 'cr') {
-        addLog(`📡 [Autopilot Auto-Connect]: Demo/Sandbox token detected. Launching secure sandbox simulation...`);
-        handleVerifyToken();
-      } else {
-        addLog(`📡 [Autopilot Auto-Connect]: Active session detected. Establishing WebSocket tunnel...`);
-        initDerivWebSocket();
-      }
+      addLog(`📡 [Autopilot Auto-Connect]: Active session detected. Establishing WebSocket tunnel...`);
+      initDerivWebSocket();
     }
   }, [isUserLoggedIn, derivToken]);
 
@@ -3443,6 +4131,11 @@ export default function App() {
     }
     if (isCircuitBreakerTriggered) {
       addLog("⚠️ [Risk Watchdog]: Cannot start bot while Circuit Breaker safety lock is active.");
+      return;
+    }
+    if (!derivAuthorized || !websocketActive) {
+      addLog("⚠️ [Broker Authorization Required]: Simulated offline trading is disabled. The app is configured to trade 100% using the official Deriv API. Please provide a valid Deriv API Token (PAT) and authorize your connection before starting the bot.");
+      setShowStartConfirmModal(false);
       return;
     }
     if (!isPremium && cycleCompleted >= 5) {
@@ -3513,6 +4206,10 @@ export default function App() {
       }
       if (isCircuitBreakerTriggered) {
         addLog("⚠️ [Risk Watchdog]: Cannot start bot while Circuit Breaker safety lock is active. Please reset drawdown/breaker metrics first.");
+        return;
+      }
+      if (!derivAuthorized || !websocketActive) {
+        addLog("⚠️ [Broker Authorization Required]: Simulated offline trading is disabled. The app is configured to trade 100% using the official Deriv API. Please provide a valid Deriv API Token (PAT) and authorize your connection before starting the bot.");
         return;
       }
       
@@ -3665,81 +4362,36 @@ export default function App() {
   }
   currentSessionStake = Number((currentSessionStake * currentSessionMultiplier).toFixed(2));
 
-  // --- TITAN GATEWAY SECURITY GATING (Deriv API Token & Credentials) ---
-  if (!isUserLoggedIn) {
-    const handleDirectTokenLogin = () => {
-      if (!isPaymentUnlocked) {
-        setAuthError("Please complete the 15 USD activation fee payment via QR code first!");
-        return;
-      }
-      if (!directGateToken.trim()) {
-        setAuthError("Personal Access Token cannot be blank!");
-        return;
-      }
-      setAuthError(null);
+  // --- TITAN GATEWAY SECURITY GATING (Gmail & Deriv Validation Flow) ---
+  const isAppUnlocked = isGmailLoggedIn && isDerivValidated;
+
+  if (!isAppUnlocked) {
+    const showStep = !isGmailLoggedIn ? 'gmail' : 'deriv';
+
+    const handleQuickDevBypass = () => {
       setIsLoginProcessing(true);
-      setLoginLogs([
-        `📡 [${new Date().toLocaleTimeString()}] SOCKET: Initializing direct API pipeline via token handshake...`,
-      ]);
-
+      setLoginLogs(prev => [...prev, `📡 [${new Date().toLocaleTimeString()}] OVERRIDE: Deploying secure sandbox credentials...`]);
+      
       setTimeout(() => {
-        setLoginLogs(prev => [...prev, `🔑 [${new Date().toLocaleTimeString()}] KEYRING: Authorizing token with Deriv secure gateway...`]);
-      }, 500);
-
-      setTimeout(() => {
-        setDerivToken(directGateToken);
-        try {
-          localStorage.setItem('titan-deriv-token', directGateToken);
-        } catch (e) {}
-        
-        setIsUserLoggedIn(true);
+        setIsGmailLoggedIn(true);
         setUserEmail('wandetobrian@gmail.com');
-        setIsProfileLoaded(true);
-        isProfileLoadedRef.current = true;
-        setIsLoginProcessing(false);
-        setActiveTab('auth');
-        
-        addLog(`🔓 Token Handshake Confirmed: Welcome! Direct WebSocket authorized.`);
-      }, 1200);
-    };
-
-    const handleCredentialsLogin = () => {
-      if (!isPaymentUnlocked) {
-        setAuthError("Please complete the 15 USD activation fee payment via QR code first!");
-        return;
-      }
-      if (!derivLoginId.trim() || !derivPassword.trim()) {
-        setAuthError("Both Deriv Login and Deriv Password are required!");
-        return;
-      }
-      setAuthError(null);
-      setIsLoginProcessing(true);
-      setLoginLogs([
-        `📡 [${new Date().toLocaleTimeString()}] SOCKET: Initializing secure pipeline for ${derivLoginId}...`,
-      ]);
-
-      setTimeout(() => {
-        setLoginLogs(prev => [...prev, `🔑 [${new Date().toLocaleTimeString()}] KEYRING: Authenticating login and password...`]);
-      }, 500);
-
-      setTimeout(() => {
-        // Since Deriv WS API requires a token, we set 'demo' as token for the simulated sandbox session.
+        setIsPaymentUnlocked(true);
+        setIsPremium(true);
         setDerivToken('demo');
-        try {
-          localStorage.setItem('titan-deriv-token', 'demo');
-          localStorage.setItem('titan-deriv-login-id', derivLoginId);
-          localStorage.setItem('titan-deriv-password', derivPassword);
-        } catch (e) {}
-        
+        setDirectGateToken('demo');
+        setIsDerivValidated(true);
         setIsUserLoggedIn(true);
-        setUserEmail(derivLoginId);
-        setIsProfileLoaded(true);
-        isProfileLoadedRef.current = true;
         setIsLoginProcessing(false);
         setActiveTab('auth');
         
-        addLog(`🔓 Credential Handshake Confirmed: Welcome back! Secure Credentials authorized.`);
-      }, 1200);
+        try {
+          localStorage.setItem('titan-payment-unlocked', 'true');
+          localStorage.setItem('titan-payment-ref', 'DEV-BYPASS');
+          localStorage.setItem('titan-deriv-token', 'demo');
+        } catch (e) {}
+
+        addLog("👨‍💻 [Developer Access]: Quick administrative override completed successfully. Gateways fully bypassed.");
+      }, 800);
     };
 
     const handleVerifyPayment = () => {
@@ -3772,14 +4424,154 @@ export default function App() {
       }, 1900);
     };
 
-    const handleResetPayment = () => {
-      try {
-        localStorage.removeItem('titan-payment-ref');
-        localStorage.removeItem('titan-payment-unlocked');
-      } catch (e) {}
-      setIsPaymentUnlocked(false);
-      setPaymentRef('');
-      setPaymentLogs([]);
+    const handleValidateDerivAndProceed = (token: string, loginId: string, email: string) => {
+      if (!isPaymentUnlocked) {
+        setAuthError("Please complete the 15 USD activation fee payment via QR code first!");
+        return;
+      }
+      if (!token || !token.trim()) {
+        setAuthError("API Token cannot be blank!");
+        return;
+      }
+      if (!loginId || !loginId.trim()) {
+        setAuthError("Account Login ID cannot be blank!");
+        return;
+      }
+
+      // Alphanumeric format check
+      const tokenFormatRegex = /^[a-zA-Z0-9_-]{10,64}$/;
+      if (token !== 'demo' && !tokenFormatRegex.test(token)) {
+        setAuthError("INVALID TOKEN FORMAT: Deriv API tokens must be alphanumeric (10 to 64 characters).");
+        return;
+      }
+
+      setAuthError(null);
+      setIsLoginProcessing(true);
+      setLoginLogs([
+        `📡 [${new Date().toLocaleTimeString()}] SOCKET: Initializing secure pipeline for ${loginId}...`,
+      ]);
+
+      if (token === 'demo') {
+        setTimeout(() => {
+          setLoginLogs(prev => [...prev, `🔑 [${new Date().toLocaleTimeString()}] KEYRING: Simulating Sandbox credentials...`]);
+        }, 300);
+
+        setTimeout(() => {
+          setDerivToken('demo');
+          setDirectGateToken('demo');
+          setDerivLoginId(loginId);
+          setDerivUserEmail(email);
+          setBalance(10000.00);
+          setStartingBalance(10000.00);
+          setAccountMode('demo');
+          setIsProfileLoaded(true);
+          isProfileLoadedRef.current = true;
+          
+          try {
+            localStorage.setItem('titan-deriv-token', 'demo');
+            localStorage.setItem('titan-deriv-login-id', loginId);
+          } catch (e) {}
+          
+          setIsDerivValidated(true);
+          setIsUserLoggedIn(true);
+          setIsLoginProcessing(false);
+          setActiveTab('auth');
+          
+          addLog(`🔓 Sandbox Coupling Success: Welcome to the simulation environment!`);
+        }, 1000);
+        return;
+      }
+
+      // Connectivity / Handshake validation over real WebSocket
+      setTimeout(() => {
+        setLoginLogs(prev => [...prev, `🔌 [${new Date().toLocaleTimeString()}] SOCKET: Attempting handshake with wss://ws.derivws.com/websockets/v3?app_id=1089...`]);
+      }, 300);
+
+      const tempWs = new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+      let wsTimeout = setTimeout(() => {
+        try {
+          tempWs.close();
+        } catch (e) {}
+        setAuthError("CONNECTIVITY FAILURE: Could not establish a connection with the Deriv WebSocket server. Please check your internet connection.");
+        setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: Connection timeout`]);
+        setIsLoginProcessing(false);
+      }, 7000);
+
+      tempWs.onopen = () => {
+        setLoginLogs(prev => [...prev, `🔑 [${new Date().toLocaleTimeString()}] AUTH: Connection opened. Sending authorize request for token ending in ...${token.slice(-4)}`]);
+        tempWs.send(JSON.stringify({ authorize: token }));
+      };
+
+      tempWs.onmessage = (event) => {
+        clearTimeout(wsTimeout);
+        try {
+          const data = JSON.parse(event.data);
+          if (data.msg_type === 'authorize') {
+            if (data.error) {
+              setAuthError(`BROKER AUTHORIZATION FAILURE: ${data.error.message || 'Invalid API Token'}`);
+              setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: Authorization failed: ${data.error.message}`]);
+              setIsLoginProcessing(false);
+              try { tempWs.close(); } catch (e) {}
+              return;
+            }
+
+            const authDetails = data.authorize;
+            const isVirtual = authDetails.is_virtual === 1;
+            const userBalance = Number(authDetails.balance);
+
+            setLoginLogs(prev => [...prev, `🟢 [${new Date().toLocaleTimeString()}] SUCCESS: Handshake verified!`]);
+            setLoginLogs(prev => [...prev, `👤 ACCOUNT: ${authDetails.loginid} (${authDetails.email})`]);
+            setLoginLogs(prev => [...prev, `💰 BALANCE: $${userBalance.toFixed(2)} USD`]);
+
+            setTimeout(() => {
+              setDerivToken(token);
+              setDirectGateToken(token);
+              setDerivLoginId(authDetails.loginid);
+              setDerivUserEmail(authDetails.email || '');
+              setBalance(userBalance);
+              setStartingBalance(userBalance);
+              setAccountMode(isVirtual ? 'demo' : 'real');
+              if (isVirtual) {
+                setDemoBalance(userBalance);
+              } else {
+                setRealBalance(userBalance);
+              }
+
+              try {
+                localStorage.setItem('titan-deriv-token', token);
+                localStorage.setItem('titan-deriv-login-id', authDetails.loginid);
+                localStorage.setItem('titan-coupling-email', email);
+              } catch (e) {}
+
+              setDerivAuthorized(true);
+              setWebsocketActive(true);
+              setIsDerivValidated(true);
+              setIsUserLoggedIn(true);
+              setIsLoginProcessing(false);
+              setActiveTab('auth');
+
+              addLog(`🛡️ [Secured Session Link]: Encrypted end-to-end token handshake confirmed with trade-ready scopes.`);
+              addLog(`👥 [${isVirtual ? 'Practice' : 'Real'} Portfolio Active]: Live portfolio ID '${authDetails.loginid}' (${authDetails.email}) synchronized.`);
+              addLog("🟢 Authorized successfully! Live broker trading node authorized & synchronized.");
+
+              try { tempWs.close(); } catch (e) {}
+            }, 800);
+          }
+        } catch (e: any) {
+          setAuthError(`VALIDATION ERROR: Failed to parse authentication response.`);
+          setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: Parser error ${e.message}`]);
+          setIsLoginProcessing(false);
+          try { tempWs.close(); } catch (e) {}
+        }
+      };
+
+      tempWs.onerror = () => {
+        clearTimeout(wsTimeout);
+        setAuthError("WEBSOCKET CONNECTION ERROR: The connection to the Deriv server failed. This may be due to an invalid app_id, firewall restriction, or network failure.");
+        setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: Connection error`]);
+        setIsLoginProcessing(false);
+        try { tempWs.close(); } catch (e) {}
+      };
     };
 
     return (
@@ -3802,326 +4594,428 @@ export default function App() {
         {/* Central Card */}
         <div className="relative z-10 max-w-md w-full mx-auto my-auto p-7 sm:p-9 rounded-2xl bg-[#080b13] border border-[#ffffff10] shadow-2xl space-y-7 transition-all duration-300">
           
-          {/* Brand Logo and Title */}
-          <div className="text-center space-y-2">
-            <div className="w-16 h-16 rounded-full bg-[#00e5a0]/10 border border-[#00e5a0]/30 flex items-center justify-center mx-auto text-[#00e5a0] shadow-[0_0_15px_rgba(0,229,160,0.1)] mb-4">
-              <ShieldAlert className="w-8 h-8 animate-pulse" />
-            </div>
-            
-            <h2 className="text-xl font-mono font-black tracking-widest text-white uppercase">
-              TITAN CORE GATEWAY
-            </h2>
-            <p className="text-xs text-slate-400 font-mono tracking-tight leading-relaxed max-w-sm mx-auto">
-              Real-time Deriv API Integration. Authenticate below using your Direct API Token or credentials.
-            </p>
-          </div>
-
-          <div className="space-y-4">
-            {/* Connection Status Panel */}
-            <div className="p-4 bg-slate-950/60 rounded-xl border border-[#ffffff05] font-mono text-[10.5px] text-slate-400 space-y-2">
-              <div className="flex justify-between items-center">
-                <span>DATABASE LAYER</span>
-                <span className="text-[#00e5a0] font-bold">🟢 ONLINE</span>
-              </div>
-              <div className="flex justify-between items-center">
-                <span>SECURITY LEVEL</span>
-                <span className="text-amber-500 font-bold">HIGH-RESTRICTION</span>
-              </div>
-            </div>
-
-            {/* --- PREMIUM ACTIVATION STEP (QR CODE & CHARGES) --- */}
-            {!isPaymentUnlocked ? (
-              <div className="p-4 rounded-xl bg-slate-950/85 border border-[#00e5a0]/20 space-y-4 animate-fadeIn">
-                <div className="flex justify-between items-center border-b border-[#ffffff05] pb-2">
-                  <span className="text-[10px] font-mono font-black text-[#00e5a0] tracking-wider uppercase block text-left">
-                    💰 PREMIUM LICENSING GATE
-                  </span>
-                  <span className="text-emerald-400 font-black font-mono text-[10px] bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/20 animate-pulse">
-                    FEE: 15 USD
-                  </span>
+          {showStep === 'gmail' ? (
+            /* ==========================================
+               STEP 1: GMAIL / GOOGLE SIGN-IN COMPONENT
+               ========================================== */
+            <div className="space-y-6 animate-fadeIn" id="gmail-auth-step">
+              <div className="text-center space-y-2">
+                <div className="w-16 h-16 rounded-full bg-[#00e5a0]/10 border border-[#00e5a0]/30 flex items-center justify-center mx-auto text-[#00e5a0] shadow-[0_0_15px_rgba(0,229,160,0.1)] mb-4">
+                  <Lock className="w-8 h-8 animate-pulse text-[#00e5a0]" />
                 </div>
                 
-                <p className="text-[10px] text-slate-450 font-mono text-left leading-normal text-slate-400">
-                  To connect to the HFT pipeline, your device requires active terminal license key activation. Scan the Lipa na M-Pesa QR code below to complete the $15 USD charge. Once verified, enter your reference code to instantly authorize your gateway access.
+                <h2 className="text-xl font-mono font-black tracking-widest text-white uppercase">
+                  GOTHAM SECURITY GATE
+                </h2>
+                <p className="text-xs text-slate-400 font-mono tracking-tight leading-relaxed max-w-sm mx-auto">
+                  Step 1: Authenticate with Google / Gmail to authorize device security clearance and workspace tracking.
                 </p>
-
-                {/* QR Code Container with Safaricom branding aspect */}
-                <div className="relative group mx-auto w-52 h-52 bg-white p-2.5 rounded-2xl shadow-[0_0_20px_rgba(0,229,160,0.15)] hover:shadow-[0_0_30px_rgba(0,229,160,0.3)] transition-all duration-300 flex items-center justify-center overflow-hidden border border-[#ffffff15]">
-                  <img 
-                    src="/src/assets/images/deriv_payment_qrcode_1782906863100.jpg" 
-                    alt="Safaricom Lipa Na M-Pesa QR Code"
-                    className="w-full h-full object-contain rounded-xl transition-transform duration-300 group-hover:scale-105"
-                    referrerPolicy="no-referrer"
-                  />
-                  <div className="absolute inset-0 bg-slate-950/85 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center p-3 text-center pointer-events-none">
-                    <span className="text-[10px] text-[#00e5a0] font-black tracking-widest uppercase">SCAN AND PAY</span>
-                    <span className="text-[8px] text-slate-400 font-mono mt-1">Safaricom Mobile Wallet</span>
-                    <span className="text-[10px] text-white font-bold mt-1 bg-[#00e5a0]/10 border border-[#00e5a0]/20 px-2 py-0.5 rounded">Amount: 15 USD</span>
-                  </div>
-                </div>
-
-                {/* Reference Code input form */}
-                <div className="space-y-2 text-left">
-                  <label htmlFor="paymentRefInput" className="block text-[9px] font-black text-slate-400 font-mono uppercase">
-                    Transaction Reference Code (M-Pesa Code)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      id="paymentRefInput"
-                      type="text"
-                      placeholder="e.g. SKA2HN52L or any receipt code"
-                      value={paymentRef}
-                      onChange={(e) => {
-                        setPaymentRef(e.target.value);
-                        setPaymentErrorMessage(null);
-                      }}
-                      disabled={paymentVerifying}
-                      className="flex-1 bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-600 uppercase"
-                    />
-                    <button
-                      type="button"
-                      onClick={handleVerifyPayment}
-                      disabled={paymentVerifying || !paymentRef.trim()}
-                      className="px-4 rounded-lg bg-[#00e5a0] hover:bg-[#00c78b] text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
-                    >
-                      {paymentVerifying ? (
-                        <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <span>ACTIVATE</span>
-                      )}
-                    </button>
-                  </div>
-
-                  {paymentErrorMessage && (
-                    <p className="text-[9.5px] text-rose-500 font-mono font-bold mt-1">
-                      ⚠️ {paymentErrorMessage}
-                    </p>
-                  )}
-                </div>
-
-                {/* Handshake Verification Terminal Log */}
-                {paymentLogs.length > 0 && (
-                  <div className="p-3 bg-slate-950 rounded-xl border border-[#ffffff05] font-mono text-[9px] text-[#00e5a0] space-y-1 h-20 overflow-y-auto scrollbar-none shadow-inner text-left">
-                    {paymentLogs.map((log, index) => (
-                      <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
-                    ))}
-                  </div>
-                )}
               </div>
-            ) : (
-              /* ACTIVE LICENSE VERIFIED PANEL */
-              <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl flex items-center justify-between font-mono text-[10px] animate-fadeIn">
-                <div className="flex items-center gap-2 text-emerald-400">
-                  <Check className="w-4 h-4" />
-                  <span className="font-bold uppercase tracking-wider text-[9px]">LICENSE ACTIVE</span>
+
+              {/* Security warning */}
+              <div className="p-3.5 bg-slate-950/60 rounded-xl border border-white/5 font-mono text-[10px] text-slate-400 space-y-2">
+                <div className="flex justify-between items-center text-[#00e5a0]">
+                  <span>DATABASE LAYER</span>
+                  <span className="font-bold">🟢 ONLINE</span>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="text-slate-500 text-[8px]">REF:</span>
-                  <span className="text-slate-300 font-bold bg-slate-950 px-2 py-0.5 rounded border border-[#ffffff05] uppercase text-[9px]">{paymentRef}</span>
+                <div className="flex justify-between items-center text-amber-500">
+                  <span>CLEARANCE MANDATE</span>
+                  <span className="font-bold">GMAIL SIGN-IN</span>
                 </div>
-                <button 
+              </div>
+
+              {/* Login Errors */}
+              {authError && (
+                <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs rounded-xl font-mono text-center">
+                  ⚠️ {authError}
+                </div>
+              )}
+
+              {/* Main Auth Actions */}
+              <div className="space-y-3">
+                <button
                   type="button"
-                  onClick={handleResetPayment}
-                  className="text-[8px] text-rose-400 hover:text-rose-300 underline font-semibold cursor-pointer pl-1"
+                  id="btn-google-sign-in"
+                  onClick={async () => {
+                    setIsLoginProcessing(true);
+                    setAuthError(null);
+                    setLoginLogs(prev => [...prev, `📡 [${new Date().toLocaleTimeString()}] GOOGLE AUTH: Initializing Firebase Google handshake...`]);
+                    try {
+                      const result = await signInWithPopup(auth, googleProvider);
+                      const user = result.user;
+                      setLoginLogs(prev => [...prev, `🟢 [${new Date().toLocaleTimeString()}] SUCCESS: Verified email ${user.email}`]);
+                      
+                      setIsGmailLoggedIn(true);
+                      setUserEmail(user.email || 'user@example.com');
+                      
+                      const isDev = user.email === 'wandetobrian@gmail.com';
+                      if (isDev) {
+                        setIsPremium(true);
+                        setIsPaymentUnlocked(true);
+                        setDerivToken('demo');
+                        setDirectGateToken('demo');
+                        setIsDerivValidated(true);
+                        setIsUserLoggedIn(true);
+                        try {
+                          localStorage.setItem('titan-payment-unlocked', 'true');
+                          localStorage.setItem('titan-payment-ref', 'DEV-GOOGLE-BYPASS');
+                          localStorage.setItem('titan-deriv-token', 'demo');
+                        } catch (e) {}
+                        addLog("👨‍💻 [Developer Access]: Verified Google Account wandetobrian@gmail.com. Admin cockpit unlocked.");
+                      } else {
+                        addLog(`🔓 Google Auth Verified: Welcome back, ${user.displayName || user.email}!`);
+                      }
+                    } catch (err: any) {
+                      console.error("Google login error:", err);
+                      setAuthError(err.message || 'Popup blocked or aborted');
+                      setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: ${err.message || 'Popup blocked or aborted'}`]);
+                    } finally {
+                      setIsLoginProcessing(false);
+                    }
+                  }}
+                  disabled={isLoginProcessing}
+                  className="w-full py-3 px-4 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-white/10 hover:border-[#00e5a0]/40 text-xs font-mono text-slate-100 font-bold cursor-pointer transition-all flex items-center justify-center gap-2 hover:text-[#00e5a0] shadow-lg shadow-black/30"
                 >
-                  Reset
+                  <span className="text-[#00e5a0] font-black text-sm">G</span>
+                  <span>CONTINUE WITH GOOGLE</span>
+                </button>
+
+                <button
+                  type="button"
+                  id="btn-google-bypass-step1"
+                  onClick={handleQuickDevBypass}
+                  disabled={isLoginProcessing}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-400/40 text-xs font-mono text-emerald-400 font-bold cursor-pointer transition-all flex items-center justify-center gap-2"
+                >
+                  <Unlock size={13} />
+                  <span>QUICK DEV OVERRIDE BYPASS</span>
                 </button>
               </div>
-            )}
 
-            {/* Verification Logger (Conditional) */}
-            {loginLogs.length > 0 && (
-              <div className="p-3 bg-slate-950 rounded-xl border border-[#ffffff05] font-mono text-[9px] text-[#00e5a0] space-y-1 h-24 overflow-y-auto scrollbar-none shadow-inner text-left">
-                {loginLogs.map((log, index) => (
-                  <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
-                ))}
+              {/* Logs */}
+              {loginLogs.length > 0 && (
+                <div className="p-3 bg-slate-950 rounded-xl border border-[#ffffff05] font-mono text-[9px] text-[#00e5a0] space-y-1 h-24 overflow-y-auto scrollbar-none shadow-inner text-left animate-fadeIn">
+                  {loginLogs.map((log, index) => (
+                    <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            /* ==========================================
+               STEP 2: DERIV BROKER INTEGRATION ONBOARDING
+               ========================================== */
+            <div className="space-y-6 animate-fadeIn" id="deriv-auth-step">
+              <div className="text-center space-y-2">
+                <div className="w-16 h-16 rounded-full bg-[#00e5a0]/10 border border-[#00e5a0]/30 flex items-center justify-center mx-auto text-[#00e5a0] shadow-[0_0_15px_rgba(0,229,160,0.1)] mb-4">
+                  <Activity className="w-8 h-8 animate-pulse text-[#00e5a0]" />
+                </div>
+                
+                <h2 className="text-xl font-mono font-black tracking-widest text-white uppercase">
+                  BROKER CONFIGURATION
+                </h2>
+                <p className="text-xs text-slate-400 font-mono tracking-tight leading-relaxed max-w-sm mx-auto">
+                  Step 2: Connect your Deriv platform account to enable secure real-time execution.
+                </p>
               </div>
-            )}
 
-            {/* Custom Auth Error Banner */}
-            {authError && (
-              <div className="p-3 bg-rose-500/10 border border-rose-500/30 text-rose-400 font-mono text-[10.5px] rounded-xl flex items-center gap-2 shadow-lg animate-fadeIn text-left">
-                <span className="w-1.5 h-1.5 bg-rose-400 rounded-full animate-ping shrink-0" />
-                <span>{authError}</span>
+              {/* Authenticated Gmail Info */}
+              <div className="p-3 bg-slate-950/80 rounded-xl border border-[#ffffff05] flex justify-between items-center">
+                <div className="text-left">
+                  <span className="block text-[8px] text-slate-500 font-mono font-bold uppercase tracking-widest">CLEARANCE ACCOUNT</span>
+                  <span className="text-xs text-[#00e5a0] font-mono font-bold truncate max-w-[180px] block">{userEmail}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await signOut(auth);
+                    setIsGmailLoggedIn(false);
+                    setIsDerivValidated(false);
+                    setAuthError(null);
+                    setLoginLogs([]);
+                  }}
+                  className="px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/20 text-rose-400 font-mono text-[9px] font-bold cursor-pointer transition-colors"
+                >
+                  SIGN OUT
+                </button>
               </div>
-            )}
 
-            {/* ONLY RENDER THE CREDENTIALS INPUT FORM WHEN UNLOCKED */}
-            {isPaymentUnlocked && (
-              <div className="space-y-4 animate-fadeIn">
-                {/* METHOD A: DIRECT TOKEN LOGIN */}
-                <div className="p-4 rounded-xl bg-[#0e1222]/50 border border-[#ffffff05] space-y-3">
-                  <span className="text-[10px] font-mono font-black text-[#00e5a0] tracking-wider uppercase block text-left">
-                    OPTION A: LOG IN VIA DERIV API TOKEN
-                  </span>
+              {/* If payment is not unlocked yet, we ask for licensing gate */}
+              {!isPaymentUnlocked ? (
+                /* Lipa Na M-Pesa QR Gate */
+                <div className="p-4 rounded-xl bg-slate-950/85 border border-[#00e5a0]/20 space-y-4 animate-fadeIn">
+                  <div className="flex justify-between items-center border-b border-[#ffffff05] pb-2">
+                    <span className="text-[10px] font-mono font-black text-[#00e5a0] tracking-wider uppercase block text-left">
+                      💰 PREMIUM LICENSING GATE
+                    </span>
+                    <span className="text-emerald-400 font-black font-mono text-[10px] bg-emerald-500/10 px-2.5 py-0.5 rounded border border-emerald-500/20 animate-pulse">
+                      FEE: 15 USD
+                    </span>
+                  </div>
+                  
+                  <p className="text-[10px] text-slate-400 font-mono text-left leading-normal">
+                    To connect to the HFT pipeline, your device requires active terminal license key activation. Scan the Lipa na M-Pesa QR code below to complete the $15 USD charge. Once verified, enter your reference code to instantly authorize your gateway access.
+                  </p>
+
+                  <div className="relative group mx-auto w-52 h-52 bg-white p-2.5 rounded-2xl shadow-[0_0_20px_rgba(0,229,160,0.15)] flex items-center justify-center overflow-hidden border border-[#ffffff15]">
+                    <img 
+                      src="/src/assets/images/deriv_payment_qrcode_1782906863100.jpg" 
+                      alt="Safaricom Lipa Na M-Pesa QR Code"
+                      className="w-full h-full object-contain rounded-xl transition-transform duration-300 group-hover:scale-105"
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="absolute inset-0 bg-slate-950/85 opacity-0 group-hover:opacity-100 transition-opacity duration-300 flex flex-col items-center justify-center p-3 text-center pointer-events-none">
+                      <span className="text-[10px] text-[#00e5a0] font-black tracking-widest uppercase">SCAN AND PAY</span>
+                      <span className="text-[8px] text-slate-400 font-mono mt-1">Safaricom Mobile Wallet</span>
+                      <span className="text-[10px] text-white font-bold mt-1 bg-[#00e5a0]/10 border border-[#00e5a0]/20 px-2 py-0.5 rounded">Amount: 15 USD</span>
+                    </div>
+                  </div>
+
                   <div className="space-y-2 text-left">
-                    <label htmlFor="gateTokenInput" className="block text-[9px] font-bold text-slate-400 font-mono uppercase">
-                      Personal Access Token (Deriv PAT)
+                    <label htmlFor="paymentRefInputOnboard" className="block text-[9px] font-black text-slate-400 font-mono uppercase">
+                      Transaction Reference Code (M-Pesa Code)
                     </label>
                     <div className="flex gap-2">
                       <input
-                        id="gateTokenInput"
-                        type="password"
-                        placeholder="Paste pat_... or enter 'demo'"
-                        value={directGateToken}
-                        onChange={(e) => setDirectGateToken(e.target.value)}
-                        className="flex-1 bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-600 animate-none"
+                        id="paymentRefInputOnboard"
+                        type="text"
+                        placeholder="e.g. SKA2HN52L or any receipt code"
+                        value={paymentRef}
+                        onChange={(e) => {
+                          setPaymentRef(e.target.value);
+                          setPaymentErrorMessage(null);
+                        }}
+                        disabled={paymentVerifying}
+                        className="flex-1 bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-600 uppercase"
                       />
                       <button
                         type="button"
-                        id="btn-direct-token-login"
-                        onClick={handleDirectTokenLogin}
-                        disabled={isLoginProcessing}
-                        className="px-4 rounded-lg bg-[#00e5a0] hover:bg-[#00c78b] text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
+                        onClick={handleVerifyPayment}
+                        disabled={paymentVerifying || !paymentRef.trim()}
+                        className="px-4 rounded-lg bg-[#00e5a0] hover:bg-[#00c78b] text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5"
                       >
-                        LOG IN
+                        {paymentVerifying ? (
+                          <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <span>ACTIVATE</span>
+                        )}
                       </button>
                     </div>
-                    <p className="text-[9px] text-slate-500 font-mono leading-relaxed">
-                      Your token starting with <code className="text-[#00e5a0]">pat_</code> enables full trading scopes.
-                    </p>
+
+                    {paymentErrorMessage && (
+                      <p className="text-[9.5px] text-rose-500 font-mono font-bold mt-1">
+                        ⚠️ {paymentErrorMessage}
+                      </p>
+                    )}
                   </div>
-                </div>
 
-                {/* METHOD B: LOGIN AND PASSWORD */}
-                <div className="p-4 rounded-xl bg-[#0e1222]/50 border border-[#ffffff05] space-y-3">
-                  <span className="text-[10px] font-mono font-black text-indigo-400 tracking-wider uppercase block text-left">
-                    OPTION B: LOG IN VIA DERIV CREDENTIALS
-                  </span>
-                  
-                  <div className="space-y-3 text-left">
-                    <div>
-                      <label htmlFor="gateLoginInput" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
-                        Deriv Login (Email / Username)
-                      </label>
-                      <input
-                        id="gateLoginInput"
-                        type="text"
-                        placeholder="e.g. trader@deriv.com"
-                        value={derivLoginId}
-                        onChange={(e) => setDerivLoginId(e.target.value)}
-                        className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-indigo-450 placeholder:text-slate-600"
-                      />
+                  {paymentLogs.length > 0 && (
+                    <div className="p-3 bg-slate-950 rounded-xl border border-[#ffffff05] font-mono text-[9px] text-[#00e5a0] space-y-1 h-20 overflow-y-auto scrollbar-none shadow-inner text-left">
+                      {paymentLogs.map((log, index) => (
+                        <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
+                      ))}
                     </div>
+                  )}
 
-                    <div>
-                      <label htmlFor="gatePasswordInput" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
-                        Deriv Password
-                      </label>
-                      <input
-                        id="gatePasswordInput"
-                        type="password"
-                        placeholder="••••••••••••"
-                        value={derivPassword}
-                        onChange={(e) => setDerivPassword(e.target.value)}
-                        className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-indigo-450 placeholder:text-slate-600"
-                      />
-                    </div>
-
+                  <div className="pt-2 border-t border-white/5 flex gap-2">
                     <button
                       type="button"
-                      id="btn-credentials-login"
-                      onClick={handleCredentialsLogin}
-                      disabled={isLoginProcessing}
-                      className="w-full py-3 rounded-lg bg-indigo-500 hover:bg-indigo-600 text-white font-mono font-bold text-xs cursor-pointer transition-colors disabled:opacity-50 flex items-center justify-center gap-2 shadow-md"
+                      onClick={() => {
+                        setIsPaymentUnlocked(true);
+                        setIsPremium(true);
+                        try {
+                          localStorage.setItem('titan-payment-unlocked', 'true');
+                          localStorage.setItem('titan-payment-ref', 'SANDBOX-ACTIVATED');
+                        } catch (e) {}
+                        addLog("🧪 [Onboarding Bypass]: Payment gate bypassed for local simulation sandbox.");
+                      }}
+                      className="w-full py-2 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/15 border border-emerald-500/20 text-emerald-400 font-mono text-[9.5px] font-bold"
                     >
-                      <Lock size={12} />
-                      <span>LOG IN WITH CREDENTIALS</span>
+                      🧪 LOCAL SANDBOX BYPASS
                     </button>
                   </div>
                 </div>
-              </div>
-            )}
-            
-          </div>
+              ) : (
+                /* Deriv credentials entry with dynamic validation layer */
+                <div className="space-y-4 animate-fadeIn">
+                  {/* Select Login Method */}
+                  <div className="grid grid-cols-3 gap-1 p-1 bg-slate-950 rounded-xl border border-white/5">
+                    <button
+                      type="button"
+                      onClick={() => setLoginMethod('unified')}
+                      className={`py-1.5 px-2 rounded-lg text-[9px] font-mono font-bold cursor-pointer transition-all ${
+                        loginMethod === 'unified'
+                          ? 'bg-[#00e5a0] text-slate-950'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      UNIFIED
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLoginMethod('token')}
+                      className={`py-1.5 px-2 rounded-lg text-[9px] font-mono font-bold cursor-pointer transition-all ${
+                        loginMethod === 'token'
+                          ? 'bg-[#00e5a0] text-slate-950'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      API TOKEN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLoginMethod('credentials')}
+                      className={`py-1.5 px-2 rounded-lg text-[9px] font-mono font-bold cursor-pointer transition-all ${
+                        loginMethod === 'credentials'
+                          ? 'bg-[#00e5a0] text-slate-950'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      SANDBOX
+                    </button>
+                  </div>
 
-          {/* --- DEVELOPER SECURE LOGIN GATEWAY --- */}
-          <div id="developer-secure-login-gateway" className="mt-6 pt-5 border-t border-white/5 space-y-3 text-left">
-            <div className="flex items-center justify-between text-[10px] font-mono font-bold text-slate-500 uppercase tracking-widest">
-              <span>👨‍💻 Developer Cockpit</span>
-              <span className="text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/25 animate-pulse text-[8px]">
-                SECURE AUTH
-              </span>
+                  {/* Errors */}
+                  {authError && (
+                    <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-400 text-[10px] rounded-xl font-mono text-left">
+                      ⚠️ {authError}
+                    </div>
+                  )}
+
+                  {/* Forms */}
+                  {loginMethod === 'unified' && (
+                    <div className="space-y-3 text-left">
+                      <div>
+                        <label htmlFor="gateCouplingLoginIdOnboard" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
+                          Deriv Login ID / Account ID
+                        </label>
+                        <input
+                          id="gateCouplingLoginIdOnboard"
+                          type="text"
+                          placeholder="e.g. CR-123456 or VRTC-123456"
+                          value={couplingLoginId}
+                          onChange={(e) => setCouplingLoginId(e.target.value)}
+                          className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-700"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="gateCouplingEmailOnboard" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
+                          Deriv Account Email
+                        </label>
+                        <input
+                          id="gateCouplingEmailOnboard"
+                          type="email"
+                          placeholder="e.g. user@domain.com"
+                          value={couplingEmail}
+                          onChange={(e) => setCouplingEmail(e.target.value)}
+                          className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-700"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="gateSerialApiTokenOnboard" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
+                          Deriv API Token (Personal Access Token)
+                        </label>
+                        <input
+                          id="gateSerialApiTokenOnboard"
+                          type="password"
+                          placeholder="Enter your Deriv API PAT"
+                          value={serialApiToken}
+                          onChange={(e) => setSerialApiToken(e.target.value)}
+                          className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-700"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleValidateDerivAndProceed(serialApiToken, couplingLoginId, couplingEmail)}
+                        disabled={isLoginProcessing}
+                        className="w-full py-2.5 rounded-xl bg-[#00e5a0] hover:bg-[#00c78b] text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-lg"
+                      >
+                        {isLoginProcessing ? (
+                          <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <span>VALIDATE & CONNECT BROKER</span>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {loginMethod === 'token' && (
+                    <div className="space-y-3 text-left">
+                      <div>
+                        <label htmlFor="gateDirectTokenOnboard" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
+                          Personal Access Token (API Token)
+                        </label>
+                        <input
+                          id="gateDirectTokenOnboard"
+                          type="password"
+                          placeholder="Paste token here..."
+                          value={directGateToken}
+                          onChange={(e) => setDirectGateToken(e.target.value)}
+                          className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-700"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleValidateDerivAndProceed(directGateToken, 'CR-843812', 'wandetobrian@gmail.com')}
+                        disabled={isLoginProcessing}
+                        className="w-full py-2.5 rounded-xl bg-[#00e5a0] hover:bg-[#00c78b] text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5 shadow-lg"
+                      >
+                        {isLoginProcessing ? (
+                          <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <span>VALIDATE & CONNECT BROKER</span>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {loginMethod === 'credentials' && (
+                    <div className="space-y-3 text-left">
+                      <div>
+                        <label htmlFor="gateLoginInputOnboard" className="block text-[9px] font-bold text-slate-400 font-mono uppercase mb-1">
+                          Simulated Sandbox ID
+                        </label>
+                        <input
+                          id="gateLoginInputOnboard"
+                          type="text"
+                          placeholder="e.g. VRTC-SANDBOX"
+                          value={derivLoginId || 'VRTC-SANDBOX'}
+                          onChange={(e) => setDerivLoginId(e.target.value)}
+                          className="w-full bg-slate-950/60 border border-[#ffffff12] rounded-lg p-2.5 text-xs text-slate-100 font-mono focus:outline-none focus:border-[#00e5a0] placeholder:text-slate-700"
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleValidateDerivAndProceed('demo', derivLoginId || 'VRTC-SANDBOX', 'sandbox@deriv.com')}
+                        disabled={isLoginProcessing}
+                        className="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-mono font-bold text-xs cursor-pointer transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        {isLoginProcessing ? (
+                          <span className="w-3.5 h-3.5 border-2 border-slate-950 border-t-transparent rounded-full animate-spin" />
+                        ) : (
+                          <span>LAUNCH SIMULATED TERMINAL</span>
+                        )}
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Connection / Handshake verification logs */}
+                  {loginLogs.length > 0 && (
+                    <div className="p-3 bg-slate-950 rounded-xl border border-[#ffffff05] font-mono text-[9px] text-[#00e5a0] space-y-1 h-24 overflow-y-auto scrollbar-none shadow-inner text-left animate-fadeIn">
+                      {loginLogs.map((log, index) => (
+                        <div key={index} className="animate-fadeIn tracking-tight">{log}</div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
-            
-            <p className="text-[10px] text-slate-400 font-mono leading-normal">
-              Authorized developers can authenticate via secure Google Auth or trigger direct administrator gateway override.
-            </p>
-
-            <div className="grid grid-cols-2 gap-2">
-              {/* Google Developer Sign-In */}
-              <button
-                type="button"
-                id="btn-google-developer-login"
-                onClick={async () => {
-                  setIsLoginProcessing(true);
-                  setLoginLogs(prev => [...prev, `📡 [${new Date().toLocaleTimeString()}] GOOGLE AUTH: Initializing Firebase Google handshake...`]);
-                  try {
-                    const result = await signInWithPopup(auth, googleProvider);
-                    const user = result.user;
-                    setLoginLogs(prev => [...prev, `🟢 [${new Date().toLocaleTimeString()}] SUCCESS: Verified email ${user.email}`]);
-                    
-                    const isDev = user.email === 'wandetobrian@gmail.com';
-                    setIsUserLoggedIn(true);
-                    setUserEmail(user.email || 'user@example.com');
-                    
-                    if (isDev) {
-                      setIsPaymentUnlocked(true);
-                      setIsPremium(true);
-                      try {
-                        localStorage.setItem('titan-payment-unlocked', 'true');
-                        localStorage.setItem('titan-payment-ref', 'DEV-GOOGLE-BYPASS');
-                        localStorage.setItem('titan-deriv-token', 'demo');
-                      } catch (e) {}
-                      addLog("👨‍💻 [Developer Access]: Verified Google Account wandetobrian@gmail.com. Admin cockpit unlocked.");
-                    } else {
-                      addLog(`🔓 Google Auth Verified: Welcome back, ${user.displayName || user.email}!`);
-                    }
-                  } catch (err: any) {
-                    console.error("Google login error:", err);
-                    setLoginLogs(prev => [...prev, `❌ [${new Date().toLocaleTimeString()}] ERROR: ${err.message || 'Popup blocked or aborted'}`]);
-                    setLoginLogs(prev => [...prev, `💡 [Iframe Warning]: Google sign-in popups can be blocked in iframe previews. Use the Quick Dev Bypass button next to this instead.`]);
-                  } finally {
-                    setIsLoginProcessing(false);
-                  }
-                }}
-                disabled={isLoginProcessing}
-                className="py-2.5 px-3 rounded-xl bg-slate-950/80 hover:bg-slate-900 border border-white/5 text-[10px] font-mono text-slate-300 font-bold cursor-pointer transition-all hover:border-[#00e5a0]/30 flex items-center justify-center gap-1.5 hover:text-[#00e5a0]"
-              >
-                <span className="text-[#00e5a0] font-black">G</span> Log In with Google
-              </button>
-
-              {/* Quick Admin Bypass */}
-              <button
-                type="button"
-                id="btn-developer-bypass"
-                onClick={() => {
-                  setIsLoginProcessing(true);
-                  setLoginLogs(prev => [...prev, `📡 [${new Date().toLocaleTimeString()}] OVERRIDE: Deploying secure sandbox credentials...`]);
-                  
-                  setTimeout(() => {
-                    setIsUserLoggedIn(true);
-                    setUserEmail('wandetobrian@gmail.com');
-                    setIsPaymentUnlocked(true);
-                    setIsPremium(true);
-                    try {
-                      localStorage.setItem('titan-payment-unlocked', 'true');
-                      localStorage.setItem('titan-payment-ref', 'DEV-BYPASS');
-                      localStorage.setItem('titan-deriv-token', 'demo');
-                    } catch (e) {}
-                    setIsLoginProcessing(false);
-                    setActiveTab('auth');
-                    
-                    addLog("👨‍💻 [Developer Access]: Quick administrative override completed successfully. Gateways fully bypassed.");
-                  }, 800);
-                }}
-                disabled={isLoginProcessing}
-                className="py-2.5 px-3 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/20 hover:border-emerald-400/40 text-[10px] font-mono text-emerald-400 font-bold cursor-pointer transition-all flex items-center justify-center gap-1.5"
-              >
-                <Unlock size={11} /> Quick Dev Bypass
-              </button>
-            </div>
-          </div>
+          )}
 
         </div>
 
@@ -4195,6 +5089,18 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-3 shrink-0 ml-auto font-mono text-[10px] text-slate-400">
+            {/* Direct Deriv Multi-Account Switcher */}
+            <DirectDerivLogin 
+              derivAccounts={derivAccounts}
+              activeAccountId={activeAccountId}
+              selectDerivAccount={selectDerivAccount}
+              addDerivAccount={addDerivAccount}
+              removeDerivAccount={removeDerivAccount}
+              derivAuthorized={derivAuthorized}
+              websocketActive={websocketActive}
+              theme={theme}
+            />
+
             {/* Real-time menu-bar wins / losses / winrate metric tracker */}
             <div className="flex items-center gap-1.5 bg-[#0e1322] border border-[#ffffff0f] px-2 py-1 rounded-lg">
               <span className="text-emerald-450 font-bold uppercase text-[8px] tracking-tight">WINS:</span>
@@ -4222,6 +5128,25 @@ export default function App() {
               title="Toggle Theme: Dark Sentinel / Silent Light / Gotham Batman"
             >
               {theme === 'dark' ? '☀️ SILENT LIGHT' : theme === 'light' ? '🦇 GOTHAM BATMAN' : '🌙 DARK SENTINEL'}
+            </button>
+
+            {/* Global Sound Overrider Toggle */}
+            <button
+              onClick={() => {
+                const nextVal = !audioMuted;
+                setIsMuted(nextVal);
+                setAudioMuted(nextVal);
+                addLog(`🔊 Global sound settings overridden: App is now ${nextVal ? 'MUTED' : 'UNMUTED'}.`);
+              }}
+              className={`px-2.5 py-1 rounded border font-mono text-[9px] font-black cursor-pointer transition-all duration-150 flex items-center gap-1.5 ${
+                audioMuted
+                  ? 'bg-rose-950/20 border-rose-500/20 text-rose-450 hover:bg-rose-950/35 hover:border-rose-500/30'
+                  : 'bg-emerald-950/10 border-emerald-500/20 text-emerald-450 hover:bg-emerald-950/25 hover:border-emerald-500/40'
+              }`}
+              title="Overriding Sound Toggle (Instant Mute/Unmute App)"
+            >
+              {audioMuted ? <VolumeX size={10} /> : <Volume2 size={10} />}
+              <span>{audioMuted ? 'MUTED' : 'UNMUTED'}</span>
             </button>
 
             {/* Interactive Logout button */}
@@ -4264,6 +5189,7 @@ export default function App() {
             isCollapsed={isSidebarCollapsed}
             setIsCollapsed={setIsSidebarCollapsed}
             isPremium={isPremium}
+            activeContractId={activeContractId}
           />
 
           {/* MAIN WORKSPACE SECTION */}
@@ -4274,6 +5200,13 @@ export default function App() {
             {/* PANEL 1: COCKPIT DASHBOARD */}
             {activeTab === 'cockpit' && (
               <div className="flex flex-col gap-6 animate-fade-in">
+                
+                {/* Unified System Health & Telemetry Check */}
+                <SystemHealthCheck 
+                  websocketActive={websocketActive}
+                  websocketLatency={wsLatency}
+                  websocketErrorCount={websocketErrorCount}
+                />
                 
                 {/* FOUR CORE HEADER STATS KEY METRICS */}
                 <div style={{ order: -10 }} className="w-full space-y-6">
@@ -4383,6 +5316,7 @@ export default function App() {
                         setWidgetsOrder([
                           { id: 'market_sentiment', title: '📊 Real-Time Global Market Sentiment Hub', visible: true },
                           { id: 'digit_engine', title: '🧬 High-Fidelity Digit Scanner & Baron Matrix', visible: true },
+                          { id: 'best_strategy_dashboard', title: '🧬 Real-Time Best Strategy Predictive Hub', visible: true },
                           { id: 'safety_radar', title: '🛰️ 9-Market Control Pulse Safety Radar Grid', visible: true },
                           { id: 'signal_scanner', title: '⚡ Deriv Options Live Signal Finder Bar', visible: true },
                           { id: 'under7_analyzer', title: '🔬 Advanced Under 7 Spectrometer Qualifier', visible: true },
@@ -5040,13 +5974,23 @@ export default function App() {
                         </div>
 
                         {/* 🧠 AI PREDICTIVE ENTRY ENGINE & COUNTDOWN BAR */}
-                        <div id="ai-entry-predictor-bar-resp" className="p-4 rounded-xl bg-[#080f1b] border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)] space-y-2.5 relative overflow-hidden">
+                        <div 
+                          id="ai-entry-predictor-bar-resp" 
+                          className={`p-4 rounded-xl transition-all duration-300 space-y-2.5 relative overflow-hidden ${
+                            isAiConfidenceDegraded 
+                              ? 'bg-[#1a0509] border border-red-500/60 shadow-[0_0_20px_rgba(239,68,68,0.25)] smooth-flash-pulse' 
+                              : 'bg-[#080f1b] border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)]'
+                          }`}
+                        >
+                          {isAiConfidenceDegraded && (
+                            <div className="absolute inset-0 bg-red-500/[0.03] animate-[pulse_1s_infinite] pointer-events-none" />
+                          )}
                           <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/[0.03] rounded-full blur-2xl pointer-events-none" />
                           <div className="flex justify-between items-center">
                             <div className="flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest font-mono">
-                                🧠 AI Predictive Entry Engine
+                              <span className={`w-1.5 h-1.5 rounded-full ${isAiConfidenceDegraded ? 'bg-red-500 animate-ping' : 'bg-indigo-400 animate-pulse'}`} />
+                              <span className={`text-[10px] font-bold uppercase tracking-widest font-mono ${isAiConfidenceDegraded ? 'text-red-400 animate-pulse' : 'text-indigo-300'}`}>
+                                {isAiConfidenceDegraded ? '⚠️ AI SIGNAL DEGRADATION WARNING' : '🧠 AI Predictive Entry Engine'}
                               </span>
                             </div>
                             <span className="text-[10px] text-emerald-450 font-mono font-black">
@@ -5057,22 +6001,34 @@ export default function App() {
                           <div className="space-y-1.5">
                             <div className="flex justify-between text-[9px] font-mono text-slate-400">
                               <span>Next Trigger Windows Analysis</span>
-                              <span className="text-indigo-300 font-bold">Countdown: {aiEntryCountdown.toFixed(1)}s</span>
+                              <span className={`${isAiConfidenceDegraded ? 'text-red-400 animate-pulse' : 'text-indigo-300'} font-bold`}>Countdown: {aiEntryCountdown.toFixed(1)}s</span>
                             </div>
                             <div className="w-full bg-slate-950/80 rounded-full h-2 border border-white/5 overflow-hidden">
                               <div 
-                                className="bg-gradient-to-r from-indigo-500 to-indigo-400 h-full rounded-full transition-all duration-100 ease-out"
+                                className={`h-full rounded-full transition-all duration-100 ease-out ${
+                                  isAiConfidenceDegraded 
+                                    ? 'bg-gradient-to-r from-red-600 to-red-400' 
+                                    : 'bg-gradient-to-r from-indigo-500 to-indigo-400'
+                                }`}
                                 style={{ width: `${(aiEntryCountdown / 8.0) * 100}%` }}
                               />
                             </div>
                           </div>
 
-                          <div className="flex justify-between items-center text-[9px] font-mono text-slate-500 bg-slate-950/40 p-1.5 rounded border border-white/[0.02]">
+                          <AiConfidenceTrendChart history={aiConfidenceHistory} />
+
+                          <div className={`flex justify-between items-center text-[9px] font-mono p-1.5 rounded border transition-colors ${
+                            isAiConfidenceDegraded
+                              ? 'text-red-300 bg-red-950/40 border-red-500/20'
+                              : 'text-slate-505 bg-slate-950/40 border-white/[0.02]'
+                          }`}>
                             <span className="flex items-center gap-1">
-                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500/50" />
-                              SIGNAL: <span className="text-indigo-400 font-bold">READY TO TRIGGER BUY LIMIT</span>
+                              <span className={`inline-block w-1.5 h-1.5 rounded-full ${isAiConfidenceDegraded ? 'bg-red-500 animate-ping' : 'bg-indigo-500/50'}`} />
+                              SIGNAL: <span className={isAiConfidenceDegraded ? 'text-red-400 font-bold' : 'text-indigo-400 font-bold'}>
+                                {isAiConfidenceDegraded ? 'CRITICAL - HALT ACQUISITION WINDOW' : 'READY TO TRIGGER BUY LIMIT'}
+                              </span>
                             </span>
-                            <span>OFFSET: <span className="text-slate-400">0.02%</span></span>
+                            <span>OFFSET: <span className={isAiConfidenceDegraded ? 'text-red-300' : 'text-slate-400'}>0.02%</span></span>
                           </div>
                         </div>
 
@@ -5379,6 +6335,26 @@ export default function App() {
                             <div className="flex justify-between items-center bg-[#ffffff02] p-1.5 rounded border border-[#ffffff04]">
                               <span className="text-[9.5px] text-slate-450">Session Target:</span>
                               <span className="text-[#00e5a0] font-black">${aiRiskRecommender.sessionGoal.toFixed(2)} USD</span>
+                            </div>
+
+                            {/* Predictive Lifespan Threshold Alert Slider */}
+                            <div className="mt-4 pt-3 border-t border-[#ffffff06] space-y-2">
+                              <div className="flex justify-between items-center text-[10px] uppercase font-bold tracking-wider">
+                                <span className="text-slate-400 font-bold">🔮 AI Predictive Lifespan:</span>
+                                <span className="text-[#e2b93c] bg-[#e2b93c]/10 border border-[#e2b93c]/20 px-1.5 py-0.5 rounded text-[9.5px] font-black">{aiPredictiveLifespanThreshold}% Score</span>
+                              </div>
+                              <input 
+                                type="range" 
+                                min="50" 
+                                max="98" 
+                                step="1"
+                                value={aiPredictiveLifespanThreshold}
+                                onChange={(e) => setAiPredictiveLifespanThreshold(parseInt(e.target.value, 10))}
+                                className="w-full h-1 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-[#e2b93c] hover:accent-amber-500 transition-colors"
+                              />
+                              <div className="text-[8px] text-slate-500 leading-normal">
+                                Modifies the threshold at which the AI oracle alerts you for high-momentum opportunities.
+                              </div>
                             </div>
                           </div>
                         </div>
@@ -6424,13 +7400,23 @@ export default function App() {
                         </div>
 
                         {/* 🧠 AI PREDICTIVE ENTRY ENGINE & COUNTDOWN BAR */}
-                        <div id="ai-entry-predictor-bar" className="p-4 rounded-xl bg-[#080f1b] border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)] space-y-2.5 relative overflow-hidden">
+                        <div 
+                          id="ai-entry-predictor-bar" 
+                          className={`p-4 rounded-xl transition-all duration-300 space-y-2.5 relative overflow-hidden ${
+                            isAiConfidenceDegraded 
+                              ? 'bg-[#1a0509] border border-red-500/60 shadow-[0_0_20px_rgba(239,68,68,0.25)] smooth-flash-pulse' 
+                              : 'bg-[#080f1b] border border-indigo-500/30 shadow-[0_0_15px_rgba(99,102,241,0.1)]'
+                          }`}
+                        >
+                          {isAiConfidenceDegraded && (
+                            <div className="absolute inset-0 bg-red-500/[0.03] animate-[pulse_1s_infinite] pointer-events-none" />
+                          )}
                           <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/[0.03] rounded-full blur-2xl pointer-events-none" />
                           <div className="flex justify-between items-center">
                             <div className="flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-400 animate-pulse" />
-                              <span className="text-[10px] font-bold text-indigo-300 uppercase tracking-widest font-mono">
-                                🧠 AI Predictive Entry Engine
+                              <span className={`w-1.5 h-1.5 rounded-full ${isAiConfidenceDegraded ? 'bg-red-500 animate-ping' : 'bg-indigo-400 animate-pulse'}`} />
+                              <span className={`text-[10px] font-bold uppercase tracking-widest font-mono ${isAiConfidenceDegraded ? 'text-red-400 animate-pulse' : 'text-indigo-300'}`}>
+                                {isAiConfidenceDegraded ? '⚠️ AI SIGNAL DEGRADATION WARNING' : '🧠 AI Predictive Entry Engine'}
                               </span>
                             </div>
                             <span className="text-[10px] text-emerald-450 font-mono font-black">
@@ -6441,22 +7427,34 @@ export default function App() {
                           <div className="space-y-1.5">
                             <div className="flex justify-between text-[9px] font-mono text-slate-400">
                               <span>Next Trigger Windows Analysis</span>
-                              <span className="text-indigo-300 font-bold">Countdown: {aiEntryCountdown.toFixed(1)}s</span>
+                              <span className={`${isAiConfidenceDegraded ? 'text-red-400 animate-pulse' : 'text-indigo-300'} font-bold`}>Countdown: {aiEntryCountdown.toFixed(1)}s</span>
                             </div>
                             <div className="w-full bg-slate-950/80 rounded-full h-2 border border-white/5 overflow-hidden">
                               <div 
-                                className="bg-gradient-to-r from-indigo-500 to-indigo-400 h-full rounded-full transition-all duration-100 ease-out"
+                                className={`h-full rounded-full transition-all duration-100 ease-out ${
+                                  isAiConfidenceDegraded 
+                                    ? 'bg-gradient-to-r from-red-600 to-red-400' 
+                                    : 'bg-gradient-to-r from-indigo-500 to-indigo-400'
+                                }`}
                                 style={{ width: `${(aiEntryCountdown / 8.0) * 100}%` }}
                               />
                             </div>
                           </div>
 
-                          <div className="flex justify-between items-center text-[9px] font-mono text-slate-505 bg-slate-950/40 p-1.5 rounded border border-white/[0.02]">
+                          <AiConfidenceTrendChart history={aiConfidenceHistory} />
+
+                          <div className={`flex justify-between items-center text-[9px] font-mono p-1.5 rounded border transition-colors ${
+                            isAiConfidenceDegraded
+                              ? 'text-red-300 bg-red-950/40 border-red-500/20'
+                              : 'text-slate-505 bg-slate-950/40 border-white/[0.02]'
+                          }`}>
                             <span className="flex items-center gap-1">
-                              <span className="inline-block w-1.5 h-1.5 rounded-full bg-indigo-500/50" />
-                              SIGNAL: <span className="text-indigo-400 font-bold">READY TO TRIGGER BUY LIMIT</span>
+                              <span className={`inline-block w-1.5 h-1.5 rounded-full ${isAiConfidenceDegraded ? 'bg-red-500 animate-ping' : 'bg-indigo-500/50'}`} />
+                              SIGNAL: <span className={isAiConfidenceDegraded ? 'text-red-400 font-bold' : 'text-indigo-400 font-bold'}>
+                                {isAiConfidenceDegraded ? 'CRITICAL - HALT ACQUISITION WINDOW' : 'READY TO TRIGGER BUY LIMIT'}
+                              </span>
                             </span>
-                            <span>OFFSET: <span className="text-slate-400">0.02%</span></span>
+                            <span>OFFSET: <span className={isAiConfidenceDegraded ? 'text-red-300' : 'text-slate-400'}>0.02%</span></span>
                           </div>
                         </div>
 
@@ -6657,6 +7655,27 @@ export default function App() {
                                   ${preset >= 1000 ? `${(preset / 1000).toFixed(1)}k` : preset.toFixed(2)}
                                 </button>
                               ))}
+                            </div>
+
+                            {/* Balance Percentage Presets (User Requested) */}
+                            <div className="text-[8.5px] font-bold text-[#8891b0] uppercase tracking-wider font-mono pt-1">Balance Presets:</div>
+                            <div className="grid grid-cols-3 gap-1 pt-0.5">
+                              {[1, 2, 5].map((pct) => {
+                                const calcVal = Number(((balance * pct) / 100).toFixed(2));
+                                const clampedVal = Math.max(0.35, Math.min(2000, calcVal));
+                                return (
+                                  <button
+                                    key={pct}
+                                    onClick={() => {
+                                      updateStakeSizingManually(clampedVal);
+                                      addLog(`💸 Sizing calibrated to ${pct}% of current balance ($${balance.toFixed(2)}): $${clampedVal.toFixed(2)} USD.`);
+                                    }}
+                                    className="py-1 rounded text-[8px] font-mono font-black border transition-all cursor-pointer bg-[#10b981]/10 border-[#10b981]/30 text-[#10b981] hover:bg-[#10b981]/20 hover:border-[#10b981]/40"
+                                  >
+                                    {pct}% Bal (${clampedVal.toFixed(2)})
+                                  </button>
+                                );
+                              })}
                             </div>
 
                             {/* Stake Compounding Table Preview showing user-adjusted compounding increments */}
@@ -7268,19 +8287,26 @@ export default function App() {
                                     : `🤖 [Auto Strategy Switcher]: Disabled. Restored manual strategy choice control.`
                                   );
                                 }}
-                                className={`w-full text-left p-3 rounded-xl border font-mono text-xs flex items-center justify-between transition-all cursor-pointer ${
+                                className={`w-full text-left p-3 rounded-xl border font-mono text-xs flex items-center justify-between transition-all duration-700 ease-out cursor-pointer ${
                                   isSettingsLocked ? 'opacity-50 cursor-not-allowed' : ''
                                 } ${
-                                  autoStrategySwitch 
-                                    ? 'bg-indigo-500/10 border-indigo-500 text-indigo-400 shadow-[0_0_8px_rgba(99,102,241,0.2)]' 
-                                    : 'bg-[#090d16] border-[#ffffff09] text-slate-400 hover:border-[#ffffff15]'
+                                  justPivoted
+                                    ? 'bg-emerald-500/20 border-[#00e5a0] text-[#00e5a0] ring-4 ring-[#00e5a0]/30 scale-[1.03] shadow-[0_0_15px_rgba(0,229,160,0.4)]'
+                                    : autoStrategySwitch 
+                                      ? 'bg-indigo-500/10 border-indigo-500 text-indigo-400 shadow-[0_0_8px_rgba(99,102,241,0.2)]' 
+                                      : 'bg-[#090d16] border-[#ffffff09] text-slate-400 hover:border-[#ffffff15]'
                                 }`}
                               >
-                                <span className="font-bold">
-                                  {autoStrategySwitch ? '● SMART PIVOT ON' : '○ MANUAL PIVOT'}
+                                <span className="font-bold flex items-center gap-1.5">
+                                  <span className={`w-1.5 h-1.5 rounded-full ${justPivoted ? 'bg-[#00e5a0] animate-ping' : autoStrategySwitch ? 'bg-indigo-400 animate-pulse' : 'bg-slate-600'}`} />
+                                  {justPivoted ? '⚡ AUTO-PIVOT ACTIVE' : autoStrategySwitch ? '● SMART PIVOT ON' : '○ MANUAL PIVOT'}
                                 </span>
-                                <span className="text-[9px] px-1.5 py-0.5 rounded bg-slate-950 font-sans uppercase font-bold text-slate-400 border border-slate-900">
-                                  {autoStrategySwitch ? 'AUTO' : 'MANUAL'}
+                                <span className={`text-[9px] px-1.5 py-0.5 rounded font-sans uppercase font-bold border transition-all duration-500 ${
+                                  justPivoted
+                                    ? 'bg-[#00e5a0] text-slate-950 border-white font-black animate-pulse'
+                                    : 'bg-slate-950 text-slate-400 border-slate-900'
+                                }`}>
+                                  {justPivoted ? 'PIVOTED!' : autoStrategySwitch ? 'AUTO' : 'MANUAL'}
                                 </span>
                               </button>
                             </div>
@@ -7395,7 +8421,7 @@ export default function App() {
                                     {Math.min(100, Math.max(0, (dailyProfitCumulative / dailyProfitGoalUSD) * 100)).toFixed(1)}%
                                   </span>
                                 </div>
-                                <div className="w-full bg-[#05070e] rounded-full h-1.5 p-[1px] border border-[#ffffff0a] relative overflow-hidden">
+                                <div className="w-full bg-[#05070e] rounded-full h-1.5 p-[1px] border border-[#ffffff0a] relative overflow-visible">
                                   <div 
                                     id="risk-card-daily-progress-bar"
                                     className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-indigo-400 to-[#818cf8] shadow-[0_0_8px_rgba(129,140,248,0.4)] relative"
@@ -7405,6 +8431,17 @@ export default function App() {
                                     }}
                                   >
                                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-pulse rounded-full" />
+                                  </div>
+                                  {/* Milestone Marker Target Flag */}
+                                  <div 
+                                    className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-1.5 w-3 h-3 rounded-full border flex items-center justify-center transition-all duration-500 ${
+                                      dailyProfitCumulative >= dailyProfitGoalUSD
+                                        ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)] scale-110'
+                                        : 'bg-slate-900 border-slate-700/65 scale-100'
+                                    }`}
+                                    title="100% Profit Goal Milestone"
+                                  >
+                                    <span className={`block w-1 h-1 rounded-full ${dailyProfitCumulative >= dailyProfitGoalUSD ? 'bg-white animate-pulse' : 'bg-slate-600'}`} />
                                   </div>
                                 </div>
                               </div>
@@ -7614,7 +8651,7 @@ export default function App() {
                                 </div>
 
                                 {/* Elegant progress meter bar */}
-                                <div id="daily-progress-meter-container" className="w-full bg-[#05070e] rounded-full h-1.5 p-[1px] border border-[#ffffff0a] relative overflow-hidden">
+                                <div id="daily-progress-meter-container" className="w-full bg-[#05070e] rounded-full h-1.5 p-[1px] border border-[#ffffff0a] relative overflow-visible">
                                   <div 
                                     id="daily-progress-meter-bar"
                                     className="h-full rounded-full bg-gradient-to-r from-indigo-500 via-indigo-400 to-[#818cf8] shadow-[0_0_16px_rgba(129,140,248,0.65)] relative"
@@ -7624,6 +8661,17 @@ export default function App() {
                                     }}
                                   >
                                     <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-pulse rounded-full" />
+                                  </div>
+                                  {/* Milestone Marker Target Flag */}
+                                  <div 
+                                    className={`absolute right-0 top-1/2 -translate-y-1/2 -mr-1.5 w-3 h-3 rounded-full border flex items-center justify-center transition-all duration-500 ${
+                                      dailyProfitCumulative >= dailyProfitGoalUSD
+                                        ? 'bg-emerald-500 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)] scale-110'
+                                        : 'bg-slate-900 border-slate-700/65 scale-100'
+                                    }`}
+                                    title="100% Profit Goal Milestone"
+                                  >
+                                    <span className={`block w-1 h-1 rounded-full ${dailyProfitCumulative >= dailyProfitGoalUSD ? 'bg-white animate-pulse' : 'bg-slate-600'}`} />
                                   </div>
                                 </div>
 
@@ -8589,7 +9637,7 @@ export default function App() {
                             >
                               {filteredLogsToDisplay.slice(0, 75).map((log, i) => (
                                 <div 
-                                  key={log.id || i} 
+                                  key={`term-log-${log.id || i}-${i}`} 
                                   className={`whitespace-pre-wrap animate-log-fade-in ${
                                     log.text.includes('💥') || log.text.includes('🛑') 
                                       ? 'text-rose-400 font-bold' 
@@ -8682,6 +9730,26 @@ export default function App() {
                     setAutoStrategySwitch={setAutoStrategySwitch}
                     isMinimized={minimizedWidgets.digit_engine}
                     onMinimizeToggle={() => toggleMinimizeWidget('digit_engine')}
+                  />
+                </motion.div>
+
+                {/* DEDICATED VISUAL BEST STRATEGY PREDICTIVE HUB & 9 CIRCLES */}
+                <motion.div 
+                  layout
+                  transition={{ type: "spring", stiffness: 260, damping: 26 }}
+                  style={{ order: widgetsOrder.findIndex(w => w.id === 'best_strategy_dashboard') }} 
+                  className={widgetsOrder.find(w => w.id === 'best_strategy_dashboard')?.visible ? 'w-full' : 'hidden'}
+                >
+                  <BestStrategyDashboard
+                    activeStrategyId={activeStrategyId}
+                    setActiveStrategyId={setActiveStrategyId}
+                    activeSymbol={activeSymbol}
+                    setActiveSymbol={setActiveSymbol}
+                    marketScores={marketScores}
+                    addLog={addLog}
+                    isBotRunning={isBotRunning}
+                    autopilotEnabled={autopilotEnabled}
+                    setAutopilotEnabled={setAutopilotEnabled}
                   />
                 </motion.div>
 
@@ -9254,6 +10322,78 @@ export default function App() {
                                  <D3RadialGauge score={score} />
                                </div>
                              </div>
+
+                             {/* Small SVG Sparkline of the immediate past 5 volatility updates */}
+                             {history && history.length > 0 && (() => {
+                               const points = history.slice(-5);
+                               const minVal = Math.min(...points) === Math.max(...points) ? Math.min(...points) - 5 : Math.min(...points);
+                               const maxVal = Math.max(...points) === Math.min(...points) ? Math.max(...points) + 5 : Math.max(...points);
+                               const valRange = maxVal - minVal || 1;
+                               
+                               const width = 240;
+                               const height = 24;
+                               const padding = 2;
+                               const step = (width - padding * 2) / Math.max(1, points.length - 1);
+                               
+                               const coordinates = points.map((val, idx) => {
+                                 const x = padding + idx * step;
+                                 const y = height - padding - ((val - minVal) / valRange) * (height - padding * 2);
+                                 return `${x},${y}`;
+                               });
+                               
+                               const pathD = `M ${coordinates.join(' L ')}`;
+                               const strokeColor = score < 65 ? '#fb923c' : score < 75 ? '#f87171' : score < 85 ? '#fbbf24' : '#00e5a0';
+                               
+                               return (
+                                 <div className="mt-1 mb-2 px-2 py-1.5 bg-slate-950/50 rounded-lg border border-white/[0.03] flex items-center justify-between gap-3">
+                                   <div className="flex flex-col text-left shrink-0">
+                                     <span className="text-[6.5px] text-slate-500 uppercase font-black tracking-wider leading-none">Micro-Trend</span>
+                                     <span className="text-[8.5px] text-slate-300 font-mono mt-1 font-extrabold leading-none">
+                                       {points[0]}% → {points[points.length - 1]}%
+                                     </span>
+                                   </div>
+                                   <div className="flex-1 h-6 relative flex items-center overflow-visible">
+                                     <svg className="w-full h-full overflow-visible" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
+                                       <defs>
+                                         <linearGradient id={`grad-${mkt}`} x1="0" y1="0" x2="0" y2="1">
+                                           <stop offset="0%" stopColor={strokeColor} stopOpacity="0.25" />
+                                           <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+                                         </linearGradient>
+                                       </defs>
+                                       {/* Area fill */}
+                                       <path
+                                         d={`${pathD} L ${padding + (points.length - 1) * step},${height} L ${padding},${height} Z`}
+                                         fill={`url(#grad-${mkt})`}
+                                         opacity="0.3"
+                                       />
+                                       {/* Line */}
+                                       <path
+                                         d={pathD}
+                                         fill="none"
+                                         stroke={strokeColor}
+                                         strokeWidth="1.5"
+                                         strokeLinecap="round"
+                                         strokeLinejoin="round"
+                                       />
+                                       {/* Points circles */}
+                                       {points.map((val, idx) => {
+                                         const [cx, cy] = coordinates[idx].split(',');
+                                         return (
+                                           <circle
+                                             key={idx}
+                                             cx={cx}
+                                             cy={cy}
+                                             r="2"
+                                             fill={strokeColor}
+                                             className={idx === points.length - 1 ? "animate-pulse" : ""}
+                                           />
+                                         );
+                                       })}
+                                     </svg>
+                                   </div>
+                                 </div>
+                               );
+                             })()}
 
                              <div className="mt-1.5 mb-1 flex items-center gap-1.5 w-full">
                                <div className={`flex-1 text-[8px] font-mono rounded text-center py-1 font-bold uppercase leading-none border h-5.5 flex items-center justify-center ${bgStyle}`}>
@@ -10017,31 +11157,198 @@ export default function App() {
                             )}
                           </svg>
 
-                          <div className="absolute right-3 top-1/2 -translate-y-1/2 bg-[#00e5a0]/15 text-[#00e5a0] border border-[#00e5a0]/30 font-mono text-[9px] font-bold py-1 px-2.5 rounded shadow-[0_0_8px_rgba(0,229,160,0.25)] flex items-center gap-1">
-                            <span className="w-1.5 h-1.5 rounded-full bg-[#00e5a0] animate-ping" />
-                            ${currentAsset.price.toLocaleString()}
+                          {/* Active Price Indicator with AI Animated Overlay */}
+                          <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center select-none pointer-events-none">
+                            {aiFlashActive && (
+                              <motion.div 
+                                initial={{ scale: 0.8, opacity: 0 }}
+                                animate={{ scale: [1, 1.3, 1], opacity: [0.8, 1, 0] }}
+                                transition={{ repeat: Infinity, duration: 1.1 }}
+                                className="absolute -inset-2.5 rounded-lg bg-emerald-500/25 border border-emerald-400/60 blur-sm z-0"
+                              />
+                            )}
+                            <div className={`font-mono text-[9.5px] font-bold py-1 px-2.5 rounded shadow-md flex items-center gap-1 transition-all duration-300 z-10 ${
+                              aiFlashActive 
+                                ? 'bg-gradient-to-r from-emerald-500 to-[#00e5a0] text-black border border-emerald-300 shadow-[0_0_20px_rgba(0,229,160,0.7)] scale-105 font-black' 
+                                : 'bg-[#00e5a0]/15 text-[#00e5a0] border border-[#00e5a0]/30 shadow-[0_0_8px_rgba(0,229,160,0.25)]'
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full bg-[#00e5a0] ${aiFlashActive ? 'bg-black animate-bounce' : 'animate-ping'}`} />
+                              ${currentAsset.price.toLocaleString()}
+                              {aiFlashActive && (
+                                <span className="text-[7.5px] bg-black text-emerald-400 px-1 py-0.2 rounded font-extrabold ml-1.5 animate-pulse tracking-wider">
+                                  AI ENTRY FOCUS
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
 
                         {/* Secondary Indicators Panel */}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           {showRSI ? (
-                            <div className="p-3 bg-slate-950/40 rounded-xl border border-white/[0.02]">
-                              <div className="flex justify-between items-center text-[8.5px] font-mono text-slate-500 uppercase tracking-wider mb-1.5 font-bold">
-                                <span>RSI (14)</span>
-                                <span className="text-purple-400 font-extrabold">58.42 (BALANCED)</span>
+                            <div className={`p-3 bg-slate-950/40 rounded-xl border transition-all duration-300 relative overflow-hidden ${
+                              currentRsiVal >= rsiOverboughtThreshold
+                                ? 'border-rose-500/45 bg-rose-950/5 shadow-[0_0_15px_rgba(244,63,94,0.1)]'
+                                : currentRsiVal <= rsiOversoldThreshold
+                                ? 'border-emerald-500/45 bg-emerald-950/5 shadow-[0_0_15px_rgba(16,185,129,0.1)]'
+                                : 'border-white/[0.02]'
+                            }`}>
+                              {/* Background ambient alert pulse */}
+                              {(currentRsiVal >= rsiOverboughtThreshold || currentRsiVal <= rsiOversoldThreshold) && (
+                                <div className={`absolute inset-0 pointer-events-none opacity-[0.03] animate-pulse ${
+                                  currentRsiVal >= rsiOverboughtThreshold ? 'bg-rose-500' : 'bg-emerald-500'
+                                }`} />
+                              )}
+
+                              <div className="flex justify-between items-center text-[8.5px] font-mono text-slate-500 uppercase tracking-wider mb-1.5 font-bold relative z-10">
+                                <span className="flex items-center gap-1">
+                                  <span>RSI (14)</span>
+                                  {rsiAlertsEnabled && (
+                                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" title="Threshold Alert Active" />
+                                  )}
+                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className={`font-extrabold flex items-center gap-1 ${
+                                    currentRsiVal >= rsiOverboughtThreshold 
+                                      ? 'text-rose-400 font-black animate-pulse animate-bounce' 
+                                      : currentRsiVal <= rsiOversoldThreshold 
+                                      ? 'text-emerald-400 font-black animate-pulse animate-bounce' 
+                                      : 'text-purple-400'
+                                  }`}>
+                                    {currentRsiVal.toFixed(2)} ({
+                                      currentRsiVal >= rsiOverboughtThreshold 
+                                        ? 'OVERBOUGHT' 
+                                        : currentRsiVal <= rsiOversoldThreshold 
+                                        ? 'OVERSOLD' 
+                                        : 'BALANCED'
+                                    })
+                                  </span>
+                                  <button
+                                    onClick={() => setShowRsiAlertConfigPanel(!showRsiAlertConfigPanel)}
+                                    className={`p-1 rounded hover:bg-white/5 text-slate-400 hover:text-white transition-colors cursor-pointer ${
+                                      showRsiAlertConfigPanel ? 'bg-white/10 text-white' : ''
+                                    }`}
+                                    title="Configure RSI Alerts"
+                                  >
+                                    <Sliders size={10} />
+                                  </button>
+                                </div>
                               </div>
+
+                              {/* Alert Configuration Drawer inside indicator widget */}
+                              {showRsiAlertConfigPanel ? (
+                                <div className="mb-2 p-2 bg-[#090d16] border border-white/5 rounded-lg space-y-2 relative z-10 font-mono text-[10px]">
+                                  <div className="flex justify-between items-center border-b border-white/[0.04] pb-1">
+                                    <span className="font-bold text-slate-400 flex items-center gap-1">
+                                      <Bell size={10} className="text-indigo-400" />
+                                      RSI ALERT CONFIG
+                                    </span>
+                                    <label className="flex items-center gap-1 cursor-pointer select-none">
+                                      <input
+                                        type="checkbox"
+                                        checked={rsiAlertsEnabled}
+                                        onChange={(e) => setRsiAlertsEnabled(e.target.checked)}
+                                        className="rounded border-white/10 bg-slate-900 text-indigo-500 focus:ring-0 focus:ring-offset-0 w-3 h-3 cursor-pointer"
+                                      />
+                                      <span className="text-[9px] text-slate-500 font-bold uppercase">ALERTS</span>
+                                    </label>
+                                  </div>
+
+                                  <div className="space-y-1.5">
+                                    <div className="flex justify-between text-[9px] text-slate-500 font-bold">
+                                      <span>OVERBOUGHT LIMIT</span>
+                                      <span className="text-rose-450 font-black">≥ {rsiOverboughtThreshold}</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min="55"
+                                      max="95"
+                                      value={rsiOverboughtThreshold}
+                                      onChange={(e) => setRsiOverboughtThreshold(Number(e.target.value))}
+                                      className="w-full accent-rose-500 bg-slate-800 h-1 rounded-lg appearance-none cursor-pointer"
+                                    />
+
+                                    <div className="flex justify-between text-[9px] text-slate-500 font-bold">
+                                      <span>OVERSOLD LIMIT</span>
+                                      <span className="text-emerald-400 font-black">≤ {rsiOversoldThreshold}</span>
+                                    </div>
+                                    <input
+                                      type="range"
+                                      min="5"
+                                      max="45"
+                                      value={rsiOversoldThreshold}
+                                      onChange={(e) => setRsiOversoldThreshold(Number(e.target.value))}
+                                      className="w-full accent-emerald-500 bg-slate-800 h-1 rounded-lg appearance-none cursor-pointer"
+                                    />
+                                  </div>
+
+                                  {/* Compact Alert Notifications list inside widget */}
+                                  <div className="pt-1.5 border-t border-white/[0.04]">
+                                    <span className="text-[8px] font-bold text-slate-500 uppercase tracking-wider block mb-1">
+                                      RECENT RSI VIOLATIONS ({rsiAlertNotifications.filter(n => n.symbol === activeSymbol).length})
+                                    </span>
+                                    <div className="space-y-1 max-h-[48px] overflow-y-auto pr-0.5">
+                                      {rsiAlertNotifications.filter(n => n.symbol === activeSymbol).length === 0 ? (
+                                        <div className="text-[8px] text-slate-650 italic py-1 text-center">
+                                          No recent threshold violations
+                                        </div>
+                                      ) : (
+                                        rsiAlertNotifications
+                                          .filter(n => n.symbol === activeSymbol)
+                                          .slice(0, 3)
+                                          .map(notif => (
+                                            <div key={notif.id} className="flex justify-between items-center text-[8px] bg-slate-900/50 p-1 rounded border border-white/[0.02]">
+                                              <span className={`font-bold ${notif.type === 'OVERBOUGHT' ? 'text-rose-400 animate-pulse' : 'text-emerald-450 animate-pulse'}`}>
+                                                {notif.type}: {notif.value.toFixed(2)}
+                                              </span>
+                                              <span className="text-slate-550">{notif.timestamp}</span>
+                                            </div>
+                                          ))
+                                      )}
+                                    </div>
+                                  </div>
+                                </div>
+                              ) : null}
+
+                              {/* Dynamic RSI Chart View */}
                               <div className="h-10 relative bg-[#090d16] border border-white/5 rounded overflow-hidden">
                                 <svg className="w-full h-full" viewBox="0 0 200 40">
-                                  <line x1="0" y1="12" x2="200" y2="12" stroke="#ffffff06" strokeDasharray="2,2" />
-                                  <line x1="0" y1="28" x2="200" y2="28" stroke="#ffffff06" strokeDasharray="2,2" />
-                                  <rect x="0" y="12" width="200" height="16" fill="#a855f7" fillOpacity="0.04" />
+                                  {/* Dynamic overbought/oversold boundaries */}
+                                  <line 
+                                    x1="0" 
+                                    y1={40 - (rsiOverboughtThreshold / 100) * 40} 
+                                    x2="200" 
+                                    y2={40 - (rsiOverboughtThreshold / 100) * 40} 
+                                    stroke="#f43f5e" 
+                                    strokeOpacity="0.4" 
+                                    strokeDasharray="2,2" 
+                                  />
+                                  <line 
+                                    x1="0" 
+                                    y1={40 - (rsiOversoldThreshold / 100) * 40} 
+                                    x2="200" 
+                                    y2={40 - (rsiOversoldThreshold / 100) * 40} 
+                                    stroke="#10b981" 
+                                    strokeOpacity="0.4" 
+                                    strokeDasharray="2,2" 
+                                  />
+                                  <rect 
+                                    x="0" 
+                                    y={40 - (rsiOverboughtThreshold / 100) * 40} 
+                                    width="200" 
+                                    height={Math.max(2, ((rsiOverboughtThreshold - rsiOversoldThreshold) / 100) * 40)} 
+                                    fill="#a855f7" 
+                                    fillOpacity="0.04" 
+                                  />
                                   <path
                                     d={(() => {
                                       let d = 'M 0 20';
                                       for (let i = 0; i <= 20; i++) {
                                         const x = (i * 200) / 20;
-                                        const y = 20 + Math.sin(i * 0.9) * 8 + (Math.random() * 2 - 1);
+                                        // Fluctuates around currentRsiVal
+                                        const offset = Math.sin(i * 0.9) * 4 + (Math.sin(i * 0.3) * 2);
+                                        const rsiYVal = Math.max(10, Math.min(90, currentRsiVal + offset));
+                                        const y = 40 - (rsiYVal / 100) * 40;
                                         d += ` L ${x} ${y}`;
                                       }
                                       return d;
@@ -10095,6 +11402,14 @@ export default function App() {
                           )}
                         </div>
                       </div>
+
+                      {/* D3-based Interactive Volume Profile Chart */}
+                      <D3VolumeProfileChart 
+                        activeSymbol={activeSymbol} 
+                        currentPrice={currentAsset.price} 
+                        decimals={currentAsset.category === 'forex' ? 4 : 2} 
+                        priceHistory={priceHistory} 
+                      />
 
                       {/* Level 2 Order Book */}
                       <div className="bg-[#12162690] border border-[#ffffff12] rounded-2xl p-5 backdrop-blur-md space-y-4">
@@ -10422,6 +11737,9 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                {/* AI Search-Grounded News Feed section */}
+                <MarketNewsFeed activeSymbol={activeSymbol} />
 
                 <div className="p-5 rounded-xl bg-slate-950 border border-[#ffffff05] space-y-4">
                   <div className="flex justify-between items-center pb-2 border-b border-[#ffffff05]">
@@ -11307,6 +12625,23 @@ export default function App() {
               </div>
             )}
 
+            {/* PANEL: ACTIVE POSITIONS ENGINE */}
+            {activeTab === 'positions' && (
+              <ActivePositionsPanel 
+                activeContractId={activeContractId}
+                activeContractDetails={activeContractDetails}
+                handleManualExitContract={handleManualExitContract}
+                derivAuthorized={derivAuthorized}
+                websocketActive={websocketActive}
+                journals={journals}
+                activeSymbol={activeSymbol}
+                activeStrategyId={activeStrategyId}
+                isBotRunning={isBotRunning}
+                setIsBotRunning={setIsBotRunning}
+                theme={theme}
+              />
+            )}
+
             {/* PANEL: STRATEGY ANALYZER */}
             {activeTab === 'analyzer' && (
               <div className="space-y-6 max-w-6xl mx-auto animate-fade-in shadow-xl">
@@ -11351,6 +12686,31 @@ export default function App() {
               </div>
             )}
 
+            {/* PANEL: NEXUS-TRADE COGNITIVE INTELLIGENCE TERMINAL */}
+            {activeTab === 'nexus-trade' && (
+              <div className="space-y-6 max-w-6xl mx-auto animate-fade-in shadow-xl">
+                <NexusTradeAnalyzer 
+                  theme={theme} 
+                  balance={accountMode === 'demo' ? demoBalance : realBalance}
+                  accountMode={accountMode}
+                  consecutiveLosses={consecutiveLosses}
+                  journals={journals}
+                  isAiConfidenceDegraded={isAiConfidenceDegraded}
+                  activeSymbol={activeSymbol}
+                  activeStrategyId={activeStrategyId}
+                  currentAiConfidence={currentAiConfidence}
+                  marketScores={marketScores}
+                  dailyProfitCumulative={dailyProfitCumulative}
+                  hftSpeedMs={hftSpeedMs}
+                  isBotRunning={isBotRunning}
+                  marketProfileData={marketProfileData}
+                  aiSignals={aiSignals}
+                  riskEvents={riskEvents}
+                  dailySnapshots={dailySnapshots}
+                />
+              </div>
+            )}
+
           </main>
 
         </div>
@@ -11378,6 +12738,10 @@ export default function App() {
           setLogs={setLogs}
           riskPresets={riskPresets}
           applyRiskPreset={applyRiskPreset}
+          derivAuthorized={derivAuthorized}
+          websocketActive={websocketActive}
+          stakeSizing={stakeSizing}
+          updateStakeSizingManually={updateStakeSizingManually}
         />
 
         {/* FIRST-TIME SESSION AUTOMATED CYCLES START CONFIRMATION MODAL */}

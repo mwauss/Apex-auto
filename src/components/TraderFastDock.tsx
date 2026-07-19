@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { 
   Zap, ShieldAlert, Play, Square, Settings, RefreshCw, Trash2, Globe, 
   LayoutDashboard, ArrowUpDown, Camera, Clock, BarChart2, Database, 
-  Code, Shield, Lock, Unlock, Moon, Sun, Flame, X, ChevronRight, HelpCircle
+  Code, Shield, Lock, Unlock, Moon, Sun, Flame, X, ChevronRight, HelpCircle,
+  Activity, User, Crown, Cpu, BookOpen
 } from 'lucide-react';
 
 interface RiskPreset {
@@ -37,6 +38,10 @@ interface TraderFastDockProps {
   setLogs: React.Dispatch<React.SetStateAction<any[]>>;
   riskPresets: RiskPreset[];
   applyRiskPreset: (preset: RiskPreset) => void;
+  derivAuthorized: boolean;
+  websocketActive: boolean;
+  stakeSizing: number;
+  updateStakeSizingManually: (valOrFn: number | ((prev: number) => number)) => void;
 }
 
 export default function TraderFastDock({
@@ -57,7 +62,11 @@ export default function TraderFastDock({
   addLog,
   setLogs,
   riskPresets,
-  applyRiskPreset
+  applyRiskPreset,
+  derivAuthorized,
+  websocketActive,
+  stakeSizing,
+  updateStakeSizingManually
 }: TraderFastDockProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
@@ -84,6 +93,10 @@ export default function TraderFastDock({
   };
 
   const handleStartCycles = () => {
+    if (!derivAuthorized || !websocketActive) {
+      addLog("⚠️ [Broker Authorization Required]: Simulated offline trading is disabled. The app is configured to trade 100% using the official Deriv API. Please provide a valid Deriv API Token (PAT) and authorize your connection before starting the bot.");
+      return;
+    }
     setIsBotRunning(true);
     addLog("▶️ EMERGENCY DOCK RESUME: Restarted algorithmic trading cycles on " + activeSymbol.replace('_', ' '));
   };
@@ -98,24 +111,23 @@ export default function TraderFastDock({
     addLog("🧹 [FAST ACTION]: Terminal log cleared successfully. Workspace cache flushed.");
   };
 
-  const navTabs = [
-    { id: 'cockpit', label: 'DASHBOARD', icon: LayoutDashboard, color: 'text-emerald-400' },
+  const coreNavTabs = [
     { id: 'markets', label: 'MARKETS', icon: Globe, color: 'text-[#00e5a0]' },
+    { id: 'cockpit', label: 'DASHBOARD', icon: LayoutDashboard, color: 'text-emerald-400' },
+    { id: 'positions', label: 'POSITIONS', icon: Activity, color: 'text-rose-400' },
     { id: 'trade', label: 'RAPID TRADE', icon: ArrowUpDown, color: 'text-indigo-400' },
     { id: 'chart-analysis', label: 'AI VISION', icon: Camera, color: 'text-sky-400' },
-    { id: 'analyzer', label: 'STRATEGY', icon: BarChart2, color: 'text-amber-400' },
-    { id: 'backtester', label: 'SQLITE', icon: Database, color: 'text-purple-400' },
-    { id: 'expert', label: 'RULES', icon: Code, color: 'text-rose-400' },
-    { id: 'diagnostics', label: 'DIAGS', icon: Shield, color: 'text-pink-400' },
-    { id: 'journal', label: 'JOURNAL', icon: Clock, color: 'text-slate-400' }
+    { id: 'journal', label: 'ACTIVITY', icon: Clock, color: 'text-slate-400' },
+    { id: 'auth', label: 'PROFILE', icon: User, color: 'text-slate-300' }
   ];
 
-  const volAssets = [
-    { symbol: 'R_10', label: 'V10' },
-    { symbol: 'R_25', label: 'V25' },
-    { symbol: 'R_50', label: 'V50' },
-    { symbol: 'R_75', label: 'V75' },
-    { symbol: 'R_100', label: 'V100' }
+  const advancedNavTabs = [
+    { id: 'premium', label: 'VIP ANALYSER', icon: Crown, color: 'text-amber-400' },
+    { id: 'diagnostics', label: 'DIAGS HUB', icon: Cpu, color: 'text-pink-400' },
+    { id: 'expert', label: 'RULES', icon: Code, color: 'text-rose-400' },
+    { id: 'analyzer', label: 'STRATEGY', icon: BarChart2, color: 'text-[#00e5a0]' },
+    { id: 'backtester', label: 'SQLITE', icon: Database, color: 'text-purple-400' },
+    { id: 'nexus-trade', label: 'NEXUS COG', icon: BookOpen, color: 'text-indigo-400' }
   ];
 
   return (
@@ -207,7 +219,7 @@ export default function TraderFastDock({
                     <h3 className="text-xs font-black text-slate-100 tracking-wider uppercase flex items-center gap-1.5">
                       TRADER SHORTCUT HUD
                       <span className="text-[7.5px] bg-[#00e5a0]/15 text-[#00e5a0] px-1 py-0.2 rounded border border-[#00e5a0]/30 font-bold leading-none uppercase">
-                        V4.0 FAST
+                        V4.5 ACCEL
                       </span>
                     </h3>
                     <p className="text-[8.5px] text-slate-400 uppercase tracking-widest mt-0.5">
@@ -272,6 +284,95 @@ export default function TraderFastDock({
                   </div>
                 </div>
 
+                {/* NEW: 1B. FAST STAKE SIZING CONTROLLER (SHORTCUTS OVERLAY) */}
+                <div className="space-y-2 bg-slate-950/45 p-3 rounded-xl border border-white/5 font-mono">
+                  <div className="flex justify-between items-center">
+                    <span className="text-[8.5px] font-bold text-slate-450 uppercase tracking-widest block">
+                      💵 HUD FAST STAKE SELECTOR
+                    </span>
+                    <span className="text-[9.5px] text-emerald-400 font-bold bg-[#00e5a0]/10 px-2 py-0.5 rounded border border-[#00e5a0]/15">
+                      ACTIVE: ${stakeSizing.toFixed(2)} USD
+                    </span>
+                  </div>
+
+                  {/* Manual Steppers */}
+                  <div className="flex items-center gap-1.5 pt-0.5">
+                    <button
+                      onClick={() => updateStakeSizingManually(prev => Math.max(0.35, Number((prev - 5).toFixed(2))))}
+                      className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/5 text-[9.5px] hover:text-white font-bold transition-all cursor-pointer"
+                    >
+                      -$5
+                    </button>
+                    <button
+                      onClick={() => updateStakeSizingManually(prev => Math.max(0.35, Number((prev - 0.50).toFixed(2))))}
+                      className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/5 text-[9.5px] hover:text-white font-bold transition-all cursor-pointer"
+                    >
+                      -$0.5
+                    </button>
+                    
+                    <div className="flex-1 bg-slate-950 border border-white/5 rounded-lg py-1.5 text-center text-[11px] font-black text-white">
+                      ${stakeSizing.toFixed(2)}
+                    </div>
+
+                    <button
+                      onClick={() => updateStakeSizingManually(prev => Math.min(2000, Number((prev + 0.50).toFixed(2))))}
+                      className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/5 text-[9.5px] hover:text-white font-bold transition-all cursor-pointer"
+                    >
+                      +$0.5
+                    </button>
+                    <button
+                      onClick={() => updateStakeSizingManually(prev => Math.min(2000, Number((prev + 5).toFixed(2))))}
+                      className="px-2 py-1.5 rounded-lg bg-slate-900 border border-white/5 text-[9.5px] hover:text-white font-bold transition-all cursor-pointer"
+                    >
+                      +$5
+                    </button>
+                  </div>
+
+                  {/* Quick Sizing Shortcuts (Appended) */}
+                  <div className="grid grid-cols-5 gap-1 pt-1">
+                    {[0.35, 1, 5, 10, 25, 50, 100, 250, 500, 1000].map(val => (
+                      <button
+                        key={val}
+                        onClick={() => {
+                          updateStakeSizingManually(val);
+                          addLog(`💸 [Fast HUD]: Configured active trade stake to $${val.toFixed(2)}.`);
+                        }}
+                        className={`py-1 rounded text-[8px] font-black border transition-all cursor-pointer ${
+                          stakeSizing === val
+                            ? 'bg-[#00e5a0]/15 border-[#00e5a0] text-[#00e5a0]'
+                            : 'bg-slate-900 border-white/5 text-slate-400 hover:text-white'
+                        }`}
+                      >
+                        ${val >= 1000 ? `${(val / 1000).toFixed(0)}k` : val}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Quick Balance Percent shortcuts (Appended) */}
+                  <div className="pt-1.5 space-y-1">
+                    <span className="text-[7.5px] text-slate-450 uppercase font-bold tracking-wider block">Capital Percentage Shortcuts</span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[0.5, 1, 2, 3, 5, 10, 15, 20].map(pct => {
+                        const calculated = Number(((balance * pct) / 100).toFixed(2));
+                        const clamped = Math.max(0.35, Math.min(2000, calculated));
+                        return (
+                          <button
+                            key={pct}
+                            onClick={() => {
+                              updateStakeSizingManually(clamped);
+                              addLog(`💸 [Fast HUD]: Sizing calibrated to ${pct}% of balance ($${balance.toFixed(2)}): $${clamped.toFixed(2)} USD.`);
+                            }}
+                            className="py-1 rounded text-[8px] font-semibold border bg-emerald-950/20 border-emerald-500/20 text-emerald-400 hover:bg-emerald-900/30 transition-all cursor-pointer"
+                            title={`Set to $${clamped.toFixed(2)}`}
+                          >
+                            {pct}% (${clamped >= 1000 ? `${(clamped/1000).toFixed(1)}k` : clamped.toFixed(0)})
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+
                 {/* 2. INSTANT RISK PRESETS SELECTOR */}
                 <div className="space-y-2 bg-slate-950/45 p-3 rounded-xl border border-white/5">
                   <div className="flex justify-between items-center">
@@ -298,8 +399,8 @@ export default function TraderFastDock({
                       const borderCol = isSafe 
                         ? 'hover:border-emerald-500 hover:text-emerald-400' 
                         : isBalanced 
-                          ? 'hover:border-indigo-500 hover:text-indigo-400' 
-                          : 'hover:border-rose-500 hover:text-rose-400';
+                        ? 'hover:border-indigo-500 hover:text-indigo-400' 
+                        : 'hover:border-rose-500 hover:text-rose-400';
 
                       return (
                         <button
@@ -324,61 +425,178 @@ export default function TraderFastDock({
                   </div>
                 </div>
 
-                {/* 3. RAPID ASSET SWAP (VOLATILITY COCKPIT) */}
-                <div className="space-y-2">
+                {/* 3. RAPID MULTI-MARKET TELEPORTER (REPLACES ORIGINAL SIMPLE VOLATILITY ROW) */}
+                <div className="space-y-2 bg-slate-950/45 p-3 rounded-xl border border-white/5">
                   <span className="text-[8.5px] font-bold text-slate-450 uppercase tracking-widest block">
-                    📈 INSTANT ASSET SWITCH (VOLATILITY INDEX)
+                    📈 INSTANT MULTI-MARKET TELEPORTER
                   </span>
-                  <div className="grid grid-cols-5 gap-1">
-                    {volAssets.map(asset => {
-                      const isActive = activeSymbol === asset.symbol;
-                      return (
-                        <button
-                          key={asset.symbol}
-                          onClick={() => {
-                            setActiveSymbol(asset.symbol);
-                            addLog(`⚡ [FAST ACTION]: Teleported active trading pipeline focus to Volatility ${asset.label} Index.`);
-                          }}
-                          className={`py-1.5 rounded-md border text-[9.5px] font-black cursor-pointer transition-all ${
-                            isActive
-                              ? 'bg-[#00e5a0]/10 border-[#00e5a0] text-[#00e5a0] shadow-inner shadow-[#00e5a0]/10'
-                              : 'bg-slate-900 border-white/5 text-slate-400 hover:border-slate-750 hover:bg-slate-850 hover:text-slate-200'
-                          }`}
-                        >
-                          {asset.label}
-                        </button>
-                      );
-                    })}
+                  
+                  {/* Group 1: Synthetic Volatility */}
+                  <div className="space-y-1">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[7.5px] text-[#00e5a0] font-bold uppercase tracking-wider block">Synthetic Indices</span>
+                      <span className="text-[7px] bg-[#00e5a0]/10 text-[#00e5a0] px-1 rounded font-black border border-[#00e5a0]/20 font-mono scale-90 origin-right">LIVE ENGINE</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {[
+                        { symbol: 'R_10', label: 'V10' },
+                        { symbol: 'R_25', label: 'V25' },
+                        { symbol: 'R_50', label: 'V50' },
+                        { symbol: 'R_75', label: 'V75' },
+                        { symbol: 'R_100', label: 'V100' }
+                      ].map(asset => {
+                        const isActive = activeSymbol === asset.symbol;
+                        return (
+                          <button
+                            key={asset.symbol}
+                            onClick={() => {
+                              setActiveSymbol(asset.symbol);
+                              addLog(`⚡ [FAST ACTION]: Teleported active trading pipeline focus to Volatility ${asset.label} Index.`);
+                            }}
+                            className={`py-1 rounded border text-[8.5px] font-black cursor-pointer transition-all ${
+                              isActive
+                                ? 'bg-[#00e5a0]/15 border-[#00e5a0] text-[#00e5a0]'
+                                : 'bg-slate-900 border-white/5 text-slate-400 hover:border-slate-750 hover:text-slate-200'
+                            }`}
+                          >
+                            {asset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Group 2: Crypto Volatility */}
+                  <div className="space-y-1 pt-1.5">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[7.5px] text-amber-400 font-bold uppercase tracking-wider block">Cryptocurrency</span>
+                      <span className="text-[7px] bg-slate-950/40 text-slate-400 px-1 rounded font-black border border-white/5 font-mono scale-90 origin-right">ANALYSIS ONLY</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { symbol: 'BTC', label: 'BTC/USD' },
+                        { symbol: 'ETH', label: 'ETH/USD' },
+                        { symbol: 'SOL', label: 'SOL/USD' },
+                        { symbol: 'XRP', label: 'XRP/USD' }
+                      ].map(asset => {
+                        const isActive = activeSymbol === asset.symbol;
+                        return (
+                          <button
+                            key={asset.symbol}
+                            onClick={() => {
+                              setActiveSymbol(asset.symbol);
+                              addLog(`⚡ [FAST ACTION]: Teleported active trading pipeline focus to ${asset.label}.`);
+                            }}
+                            className={`py-1 rounded border text-[8.5px] font-black cursor-pointer transition-all ${
+                              isActive
+                                ? 'bg-amber-500/15 border-amber-500 text-amber-400'
+                                : 'bg-slate-900 border-white/5 text-slate-400 hover:border-slate-750 hover:text-slate-200'
+                            }`}
+                          >
+                            {asset.label.split('/')[0]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Group 3: Forex Volatility */}
+                  <div className="space-y-1 pt-1.5">
+                    <div className="flex justify-between items-center">
+                      <span className="text-[7.5px] text-indigo-400 font-bold uppercase tracking-wider block">Foreign Exchange</span>
+                      <span className="text-[7px] bg-slate-950/40 text-slate-400 px-1 rounded font-black border border-white/5 font-mono scale-90 origin-right">ANALYSIS ONLY</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { symbol: 'EUR_USD', label: 'EUR/USD' },
+                        { symbol: 'GBP_USD', label: 'GBP/USD' },
+                        { symbol: 'USD_JPY', label: 'USD/JPY' },
+                        { symbol: 'AUD_USD', label: 'AUD/USD' }
+                      ].map(asset => {
+                        const isActive = activeSymbol === asset.symbol;
+                        return (
+                          <button
+                            key={asset.symbol}
+                            onClick={() => {
+                              setActiveSymbol(asset.symbol);
+                              addLog(`⚡ [FAST ACTION]: Teleported active trading pipeline focus to ${asset.label}.`);
+                            }}
+                            className={`py-1 rounded border text-[8.5px] font-black cursor-pointer transition-all ${
+                              isActive
+                                ? 'bg-indigo-500/15 border-indigo-500 text-indigo-400'
+                                : 'bg-slate-900 border-white/5 text-slate-400 hover:border-slate-750 hover:text-slate-200'
+                            }`}
+                          >
+                            {asset.label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
                 {/* 4. SPEED SHORTCUTS NAVIGATION TAB GRIDS */}
-                <div className="space-y-2 bg-slate-950/45 p-3 rounded-xl border border-white/5">
-                  <span className="text-[8.5px] font-bold text-slate-450 uppercase tracking-widest block">
-                    🎯 RAPID VIEW NAVIGATION SHIFT
-                  </span>
-                  <div className="grid grid-cols-3 gap-1.5 pt-1">
-                    {navTabs.map(tab => {
-                      const isActive = activeTab === tab.id;
-                      const IconComp = tab.icon;
-                      return (
-                        <button
-                          key={tab.id}
-                          onClick={() => {
-                            setActiveTab(tab.id);
-                            setIsOpen(false); // Close dock on jump for focus
-                          }}
-                          className={`p-2 rounded-lg border text-[8.5px] font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                            isActive
-                              ? 'bg-slate-900 border-[#00e5a0]/50 text-white shadow-md shadow-[#00e5a0]/5'
-                              : 'bg-[#05070e] border-[#ffffff03] text-slate-400 hover:border-white/10 hover:bg-slate-900 hover:text-slate-200'
-                          }`}
-                        >
-                          <IconComp size={12} className={isActive ? 'text-[#00e5a0]' : tab.color} />
-                          <span className="text-[8px] uppercase tracking-wide leading-none">{tab.label}</span>
-                        </button>
-                      );
-                    })}
+                <div className="space-y-3 bg-slate-950/45 p-3 rounded-xl border border-white/5 font-mono">
+                  <div className="flex justify-between items-center pb-1 border-b border-white/5">
+                    <span className="text-[8.5px] font-bold text-slate-450 uppercase tracking-widest block">
+                      🎯 HUD NAVIGATION HUD CONTROL
+                    </span>
+                  </div>
+
+                  {/* Core Navigation Group */}
+                  <div className="space-y-1.5">
+                    <span className="text-[7.5px] text-slate-500 font-bold uppercase tracking-wider block">Core Navigation</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {coreNavTabs.map(tab => {
+                        const isActive = activeTab === tab.id;
+                        const IconComp = tab.icon;
+                        return (
+                          <button
+                            key={tab.id}
+                            onClick={() => {
+                              setActiveTab(tab.id);
+                              setIsOpen(false); // Close dock on jump for focus
+                            }}
+                            className={`p-2 rounded-lg border text-[8px] font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              isActive
+                                ? 'bg-slate-900 border-[#00e5a0]/50 text-white shadow-md shadow-[#00e5a0]/5'
+                                : 'bg-[#05070e] border-[#ffffff03] text-slate-400 hover:border-white/10 hover:bg-slate-900 hover:text-slate-200'
+                            }`}
+                          >
+                            <IconComp size={12} className={isActive ? 'text-[#00e5a0]' : tab.color} />
+                            <span className="text-[7.5px] uppercase tracking-wide leading-none text-center truncate w-full">{tab.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Advanced Navigation Group */}
+                  <div className="space-y-1.5 pt-1">
+                    <span className="text-[7.5px] text-slate-500 font-bold uppercase tracking-wider block">Advanced System Tools</span>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {advancedNavTabs.map(tab => {
+                        const isActive = activeTab === tab.id;
+                        const IconComp = tab.icon;
+                        return (
+                          <button
+                            key={tab.id}
+                            onClick={() => {
+                              setActiveTab(tab.id);
+                              setIsOpen(false); // Close dock on jump for focus
+                            }}
+                            className={`p-2 rounded-lg border text-[8px] font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                              isActive
+                                ? 'bg-slate-900 border-[#00e5a0]/50 text-white shadow-md shadow-[#00e5a0]/5'
+                                : 'bg-[#05070e] border-[#ffffff03] text-slate-400 hover:border-white/10 hover:bg-slate-900 hover:text-slate-200'
+                            }`}
+                          >
+                            <IconComp size={12} className={isActive ? 'text-[#00e5a0]' : tab.color} />
+                            <span className="text-[7.5px] uppercase tracking-wide leading-none text-center truncate w-full">{tab.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 

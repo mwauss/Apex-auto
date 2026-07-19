@@ -144,11 +144,23 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
 // Connection Validation (Mandatory as per skill documentation)
 export async function testConnection() {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    console.info("Firestore connection check: client is offline, skipping active server query.");
+    return;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.info("Firestore connection check: client is offline.");
+    const errStr = error instanceof Error ? error.message : String(error);
+    if (
+      errStr.includes('offline') || 
+      errStr.includes('network-request-failed') || 
+      errStr.includes('failed-precondition') ||
+      errStr.includes('Could not reach Cloud Firestore backend')
+    ) {
+      console.info("Firestore connection check: client is operating in offline mode. Local persistence active.");
+    } else {
+      console.info("Firestore connection check notice:", errStr);
     }
   }
 }

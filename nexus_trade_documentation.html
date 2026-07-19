@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>NEXUS-TRADE · Full Platform Documentation</title>
+    <style>
+        /* ── Reset & base ── */
+        *,
+        *::before,
+        *::after {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        :root {
+            --bg-color: #0b0b18;
+            --container-bg: #12122a;
+            --accent-color: #00e5a0;
+            --accent-glow: rgba(0, 229, 160, 0.15);
+            --text-main: #e0e0e0;
+            --text-muted: #889dbe;
+            --code-bg: #070714;
+            --border-color: rgba(255, 255, 255, 0.08);
+            --header-bg: #161635;
+        }
+        body {
+            background: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', system-ui, -apple-system, sans-serif;
+            line-height: 1.6;
+            padding: 40px 24px;
+        }
+        .pdf-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: var(--container-bg);
+            border-radius: 24px;
+            padding: 48px 56px;
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--border-color);
+        }
+        
+        /* Typography */
+        h1, h2, h3, h4 {
+            color: #ffffff;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 0.5em;
+        }
+        h1 {
+            font-size: 2.5rem;
+            border-bottom: 2px solid var(--accent-color);
+            padding-bottom: 15px;
+            margin-bottom: 30px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        h1 .subtitle {
+            font-size: 1rem;
+            color: var(--text-muted);
+            font-weight: 400;
+            font-family: monospace;
+        }
+        h2 {
+            font-size: 1.8rem;
+            margin-top: 40px;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+            color: var(--accent-color);
+        }
+        h3 {
+            font-size: 1.3rem;
+            margin-top: 25px;
+            color: #ffffff;
+        }
+        p {
+            margin-bottom: 1.25rem;
+            color: #c5d3e8;
+        }
+        code {
+            font-family: 'JetBrains Mono', 'Fira Code', monospace;
+            background: var(--code-bg);
+            color: #ffd166;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.9em;
+        }
+        pre {
+            background: var(--code-bg);
+            padding: 20px;
+            border-radius: 12px;
+            overflow-x: auto;
+            margin: 20px 0;
+            border: 1px solid rgba(255, 255, 255, 0.05);
+        }
+        pre code {
+            color: #a8ffb2;
+            background: none;
+            padding: 0;
+            font-size: 0.85rem;
+            line-height: 1.5;
+        }
+
+        /* Lists */
+        ul, ol {
+            margin-bottom: 1.5rem;
+            padding-left: 24px;
+            color: #c5d3e8;
+        }
+        li {
+            margin-bottom: 0.5rem;
+        }
+
+        /* Callout */
+        .callout {
+            background: rgba(0, 229, 160, 0.05);
+            border-left: 4px solid var(--accent-color);
+            padding: 20px;
+            border-radius: 0 12px 12px 0;
+            margin: 24px 0;
+        }
+        .callout-title {
+            font-weight: 700;
+            color: var(--accent-color);
+            margin-bottom: 6px;
+            font-size: 0.95rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* Table */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 24px 0;
+            font-size: 0.9rem;
+        }
+        th, td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-color);
+        }
+        th {
+            background: var(--header-bg);
+            color: #ffffff;
+            font-weight: 600;
+        }
+        tr:hover {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        /* Print formatting */
+        @media print {
+            body {
+                background: #ffffff;
+                color: #000000;
+                padding: 0;
+            }
+            .pdf-container {
+                box-shadow: none;
+                border: none;
+                padding: 0;
+                background: #ffffff;
+            }
+            h1, h2, h3, h4, p, li, td, th {
+                color: #000000 !important;
+            }
+            h1 {
+                border-bottom: 2px solid #000000;
+            }
+            h2 {
+                border-bottom: 1px solid #000000;
+                page-break-before: always;
+            }
+            pre {
+                background: #f5f5f5;
+                border: 1px solid #cccccc;
+                page-break-inside: avoid;
+            }
+            pre code {
+                color: #000000 !important;
+            }
+            code {
+                background: #eeeeee;
+                color: #000000;
+            }
+            .callout {
+                background: #f9f9f9;
+                border-left: 4px solid #000000;
+            }
+            .no-print {
+                display: none !important;
+            }
+        }
+
+        /* Back Button */
+        .back-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.05);
+            color: #ffffff;
+            text-decoration: none;
+            padding: 10px 18px;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            border: 1px solid var(--border-color);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .back-btn:hover {
+            background: var(--accent-color);
+            color: #05070e;
+            border-color: var(--accent-color);
+        }
+        .action-row {
+            display: flex;
+            gap: 12px;
+            margin-bottom: 30px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="pdf-container">
+    <div class="action-row no-print">
+        <button onclick="window.close()" class="back-btn">← Close Documentation</button>
+        <button onclick="window.print()" class="back-btn">🖨️ Print as PDF</button>
+        <a href="data:text/html;charset=utf-8,encodeURIComponent(document.documentElement.outerHTML)" download="NEXUS-TRADE_Documentation.html" class="back-btn" id="download-anchor">💾 Download HTML Source</a>
+    </div>
+
+    <h1>
+        NEXUS-TRADE · Full Platform Documentation
+        <span class="subtitle">v4.0.0 · Enterprise Release</span>
+    </h1>
+
+    <div class="callout">
+        <div class="callout-title">Institutional Disclaimer</div>
+        <p>This document contains highly confidential specifications, architectural flowcharts, database schemas, and integration code designed for the <strong>NEXUS-TRADE Algo-Execution Suite</strong>. Any unauthorized circulation of this proprietary design manual is strictly prohibited. Generated on UTC July 15, 2026.</p>
+    </div>
+
+    <h2>1. Executive Summary &amp; Architecture</h2>
+    <p>
+        NEXUS-TRADE represents a state-of-the-art decentralized and algorithmic trading ecosystem, built specifically to target hyper-liquid foreign exchange pairs, metals, and cryptocurrency indices. The platform operates on a low-latency execution flow combining deep statistical analysis, neural networks, and robust client-side indicators.
+    </p>
+    <p>
+        Below is the high-level operational pipeline for order routing, from signal triggers to edge fulfillment:
+    </p>
+    <pre><code>[ Market Telemetry Data Source ]
+              │
+              ▼
+[ Multi-Market Radar Spectrometer ]  ──►  [ SVM Signal Analyzer ]
+              │                                      │
+              ▼                                      ▼
+   [ Forex Speedometer Gauge ]           [ AI Entry Predictor ]
+              │                                      │
+              ▼                                      ▼
+[ Node.js Order Execution Engine ]  ◄──  [ Py-Risk Assessment Guard ]
+              │
+              ▼
+[ SQL Transactions Ledger (TimescaleDB) ]</code></pre>
+
+    <h2>2. Forex Speedometer Widget Core</h2>
+    <p>
+        The client-side momentum analysis is driven by the <code>ForexSpeedometer</code> widget. It utilizes a custom 3-phase gauge structure with an animated SVG needle tracking dynamic asset velocity. A highly performant list of over 500 currency pairs and exotic instruments is supported via a searchable dropdown with instant keyboard navigability.
+    </p>
+    <h3>Key Indicators Rendered:</h3>
+    <ul>
+        <li><strong>RSI-14 confirmation filter:</strong> Ensures trades align with oscillator bounds (30/70 thresholds).</li>
+        <li><strong>Exponential Moving Averages (EMA-20/EMA-50):</strong> Direct crossover validation.</li>
+        <li><strong>ATR-based volatility bounds:</strong> Dynamic calculation of take-profit (TP) and stop-loss (SL) brackets.</li>
+    </ul>
+
+    <pre><code>// SVG Needle Rotation Calculation
+const minAngle = -90;
+const maxAngle = 90;
+const angle = minAngle + ((pctChange + 5) / 10) * (maxAngle - minAngle);
+const needleTransform = `rotate(${clampedAngle}, 150, 150)`;</code></pre>
+
+    <h2>3. Copilot AI &amp; Ensemble Agents</h2>
+    <p>
+        The AI Copilot uses <strong>Gemini 3.5 Flash</strong> and custom <strong>Antigravity Agents</strong> to deliver real-time news grounding, pattern diagnostic analysis, and live-grounded Google searches. It analyzes charts uploaded in base64 format and maps structured analysis coordinates back to the database.
+    </p>
+    <pre><code>{
+  "pattern": "Bullish Pennant Breakout",
+  "entryPoints": ["1.08420", "1.08450"],
+  "exitPoints": {
+    "takeProfit": ["1.08950", "1.09100"],
+    "stopLoss": ["1.08150"]
+  },
+  "sentiment": "Bullish",
+  "confidence": "High",
+  "reasoning": "Symmetrical consolidation on 15m candles with above-average volume accumulation. EMA crossover reinforces momentum."
+}</code></pre>
+
+    <h2>4. PostgreSQL &amp; TimescaleDB Schema</h2>
+    <p>
+        Enterprise trades and market tick streams are persistently recorded using PostgreSQL with the TimescaleDB extension for hyper-optimized time-series partitioning.
+    </p>
+    <pre><code>-- CREATE EXTENSION IF NOT EXISTS timescaledb;
+
+CREATE TABLE market_ticks (
+    timestamp TIMESTAMPTZ NOT NULL,
+    symbol VARCHAR(12) NOT NULL,
+    price NUMERIC(18, 6) NOT NULL,
+    volume NUMERIC(18, 4) NOT NULL
+);
+
+SELECT create_hypertable('market_ticks', 'timestamp');
+
+CREATE TABLE platform_trades (
+    trade_id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    timestamp TIMESTAMPTZ NOT NULL,
+    symbol VARCHAR(12) NOT NULL,
+    direction VARCHAR(4) NOT NULL, -- BUY, SELL
+    stake NUMERIC(18, 2) NOT NULL,
+    entry_price NUMERIC(18, 6) NOT NULL,
+    exit_price NUMERIC(18, 6),
+    profit_pct NUMERIC(6, 2),
+    outcome VARCHAR(8) NOT NULL, -- WIN, LOSS, PENDING
+    strategy_id VARCHAR(64) NOT NULL
+);</code></pre>
+
+    <h2>5. Ensemble AI Agent Service (FastAPI)</h2>
+    <p>
+        The Python-based predictive engine runs on FastAPI, hosting an ensemble SVM (Support Vector Machine) and Random Forest classifier that processes live tick telemetry to score real-time direction confidence.
+    </p>
+    <pre><code>import fastapi
+import numpy as np
+from sklearn.svm import SVC
+import joblib
+
+app = fastapi.FastAPI(title="Nexus-Trade Ensemble Agent")
+
+# Load pre-trained models
+svm_model = joblib.load("models/ensemble_svm.pkl")
+
+@app.post("/api/predict")
+def predict_trend(ticks: list[float]):
+    if len(ticks) < 30:
+        return {"error": "Insufficient telemetry history"}
+    
+    # Extract features (Momentum, Mean Reversion, Volatility)
+    diffs = np.diff(ticks)
+    mean_drift = np.mean(diffs)
+    volatility = np.std(diffs)
+    last_val = ticks[-1]
+    
+    features = np.array([[mean_drift, volatility, last_val]])
+    prediction = svm_model.predict(features)[0]
+    confidence = float(svm_model.predict_proba(features)[0].max())
+    
+    return {
+        "signal": "CALL" if prediction == 1 else "PUT",
+        "confidence": confidence,
+        "telemetry_captured": len(ticks)
+    }</code></pre>
+
+    <h2>6. Risk Assessment Engine &amp; Guardrails</h2>
+    <p>
+        A deterministic Python Risk Assessment Engine ensures that trade allocations do not violate standard capital guardrails (e.g., maximum drawdowns, Kelly Criterion allocation, and stop-out limits).
+    </p>
+    <pre><code>class RiskGuardrail:
+    def __init__(self, max_exposure_pct=0.02, stop_loss_buffer=1.5):
+        self.max_exposure_pct = max_exposure_pct
+        self.stop_loss_buffer = stop_loss_buffer
+        
+    def evaluate_order(self, balance: float, stake: float, current_volatility: float) -> dict:
+        max_stake = balance * self.max_exposure_pct
+        if stake > max_stake:
+            return {
+                "approved": False,
+                "reason": f"Stake of ${stake} exceeds maximum risk limit of ${max_stake:.2f} (2%)"
+            }
+        return {
+            "approved": True,
+            "calculated_sl_pips": current_volatility * self.stop_loss_buffer
+        }</code></pre>
+
+    <h2>7. Google Apps Script Trading Analyzer</h2>
+    <p>
+        For spreadsheet-based post-trade analysis and performance reporting, Google Sheets is integrated directly using this Apps Script configuration.
+    </p>
+    <pre><code>function onOpen() {
+  var ui = SpreadsheetApp.getUi();
+  ui.createMenu('NEXUS-TRADE Sync')
+      .addItem('Fetch Active Ledger', 'fetchTradesFromAPI')
+      .addItem('Analyze Win/Loss Ratio', 'generatePerformanceCharts')
+      .addToUi();
+}
+
+function fetchTradesFromAPI() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var apiUrl = "https://your-nexus-deployment.run.app/api/database/trades";
+  
+  var response = UrlFetchApp.fetch(apiUrl);
+  var json = JSON.parse(response.getContentText());
+  
+  sheet.clearContents();
+  sheet.appendRow(["Trade ID", "Symbol", "Type", "Price", "Amount", "Outcome", "Timestamp"]);
+  
+  for (var i = 0; i < json.length; i++) {
+    var item = json[i];
+    sheet.appendRow([
+      item.id,
+      item.symbol,
+      item.type,
+      item.price,
+      item.amount,
+      item.outcome,
+      new Date(item.timestamp).toISOString()
+    ]);
+  }
+}</code></pre>
+</div>
+
+<script>
+    // Set dynamic download link encoded target
+    document.addEventListener("DOMContentLoaded", () => {
+        const dlBtn = document.getElementById("download-anchor");
+        const htmlContent = document.documentElement.outerHTML;
+        dlBtn.href = "data:text/html;charset=utf-8," + encodeURIComponent(htmlContent);
+    });
+</script>
+</body>
+</html>

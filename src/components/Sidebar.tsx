@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { 
   Flame, Radio, Activity, Database, Sliders, Cpu, Code, ChevronRight, Lock, Zap, Sun, Moon, Crown,
-  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown, BarChart2, Camera
+  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown, BarChart2, Camera, BookOpen
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -17,6 +17,7 @@ interface SidebarProps {
   isCollapsed?: boolean;
   setIsCollapsed?: (collapsed: boolean) => void;
   isPremium?: boolean;
+  activeContractId?: number | null;
 }
 
 function Sidebar({
@@ -32,6 +33,7 @@ function Sidebar({
   isCollapsed = false,
   setIsCollapsed,
   isPremium = false,
+  activeContractId = null,
 }: SidebarProps) {
   const handleNavClick = (tab: string) => {
     setActiveTab(tab);
@@ -170,6 +172,26 @@ function Sidebar({
               <span>DASHBOARD / PORTFOLIO</span>
             </div>
             <span className="text-[9px] bg-[#00e5a0]/20 text-[#00e5a0] font-mono font-bold px-1.5 py-0.5 rounded">LIVE</span>
+          </button>
+
+          <button 
+            id="btn-nav-positions"
+            onClick={() => handleNavClick('positions')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+              activeTab === 'positions' 
+                ? 'bg-rose-500/10 text-rose-400 border-l-2 border-rose-400' 
+                : 'text-[#8891b0] hover:bg-[#ffffff05] hover:text-[#e8eaf2]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Activity size={16} className={activeContractId ? "text-rose-400 animate-pulse" : "text-[#8891b0]"} />
+              <span>ACTIVE POSITIONS</span>
+            </div>
+            {activeContractId ? (
+              <span className="text-[9px] bg-rose-500/20 text-rose-400 font-mono font-bold px-1.5 py-0.5 rounded animate-pulse">1 LIVE</span>
+            ) : (
+              <span className="text-[9px] bg-slate-800 text-slate-500 font-mono font-bold px-1.5 py-0.5 rounded">0</span>
+            )}
           </button>
 
           <button 
@@ -313,6 +335,22 @@ function Sidebar({
               <Database size={14} className="text-[#00e5a0]" />
               <span>SQLITE BACKTESTER</span>
             </div>
+          </button>
+
+          <button 
+            id="btn-nav-nexus-trade"
+            onClick={() => handleNavClick('nexus-trade')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+              activeTab === 'nexus-trade' 
+                ? 'bg-[#00e5a0]/10 text-[#00e5a0] border-l-2 border-[#00e5a0]' 
+                : 'text-[#8891b0] hover:bg-[#ffffff05] hover:text-[#e8eaf2]'
+            }`}
+          >
+            <div className="flex items-center gap-2">
+              <BookOpen size={14} className="text-[#00e5a0]" />
+              <span>NEXUS-TRADE COGNITION</span>
+            </div>
+            <span className="text-[9px] bg-[#00e5a0]/15 text-[#00e5a0] border border-[#00e5a0]/25 font-mono px-1.5 py-0.5 rounded font-bold uppercase animate-pulse">AI</span>
           </button>
         </div>
       </nav>
