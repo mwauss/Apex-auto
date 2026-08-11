@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Volume2, Sparkles, AlertTriangle, CheckCircle, HelpCircle, Activity, Globe, Info, ChevronUp, ChevronDown } from 'lucide-react';
 import { STRATEGIES_REGISTRY, evaluateStrategyRules, StrategyConfig } from '../strategiesConfig';
 
@@ -17,6 +17,7 @@ interface QuantumDigitEngineProps {
   addLog?: (msg: string) => void;
   autoStrategySwitch?: boolean;
   setAutoStrategySwitch?: (val: boolean) => void;
+  autopilotEnabled?: boolean;
   isMinimized?: boolean;
   onMinimizeToggle?: () => void;
 }
@@ -27,6 +28,7 @@ export default function QuantumDigitEngine({
   addLog,
   autoStrategySwitch: propAutoStrategySwitch,
   setAutoStrategySwitch: propSetAutoStrategySwitch,
+  autopilotEnabled = false,
   isMinimized,
   onMinimizeToggle,
 }: QuantumDigitEngineProps) {
@@ -47,6 +49,19 @@ export default function QuantumDigitEngine({
   const [vibeOn, setVibeOn] = useState(true);
   const [activeScan, setActiveScan] = useState(true);
   const [syncSuccess, setSyncSuccess] = useState(false);
+
+  // Prediction countdown timer state
+  const [nextPredictionSec, setNextPredictionSec] = useState<number>(5.0);
+
+  useEffect(() => {
+    const cdTimer = setInterval(() => {
+      setNextPredictionSec((prev) => {
+        if (prev <= 0.1) return 5.0;
+        return Number((prev - 0.1).toFixed(1));
+      });
+    }, 100);
+    return () => clearInterval(cdTimer);
+  }, []);
 
   useEffect(() => {
     if (syncSuccess) {
@@ -119,9 +134,14 @@ export default function QuantumDigitEngine({
     return () => clearInterval(timer);
   }, [activeScan]);
 
+  const lastAutoSwitchTimeRef = useRef<number>(0);
+
   // Realtime Automatic Strategy Switcher loop
   useEffect(() => {
-    if (!autoStrategySwitch || !activeScan) return;
+    if (!autoStrategySwitch || autopilotEnabled || !activeScan) return;
+
+    const now = Date.now();
+    if (now - lastAutoSwitchTimeRef.current < 4000) return;
 
     let bestStrategyId = activeId;
     let highestScore = -1;
@@ -137,6 +157,7 @@ export default function QuantumDigitEngine({
     if (bestStrategyId !== activeId && highestScore >= 60) {
       const bestStrat = STRATEGIES_REGISTRY.find(s => s.id === bestStrategyId);
       if (bestStrat) {
+        lastAutoSwitchTimeRef.current = now;
         setActiveId(bestStrategyId);
         if (addLog) {
           addLog(`🤖 [Auto Strategy Switcher]: Pivot to highest compliance asset model [${bestStrat.name}] (${highestScore}% Match).`);
@@ -426,15 +447,18 @@ export default function QuantumDigitEngine({
                   </div>
                 </div>
 
-                {/* DIRECT DELEGATE SUGGESTION */}
+                {/* DIRECT DELEGATE SUGGESTION & PREDICTION COUNTDOWN */}
                 <div className="bg-[#00e5a0]/5 border border-[#00e5a0]/20 rounded-xl p-3.5 flex flex-col sm:flex-row shadow-inner items-start sm:items-center justify-between gap-3 font-mono">
-                  <div className="space-y-1 max-w-[270px]">
-                    <div className="flex items-center gap-1">
+                  <div className="space-y-1.5 max-w-[270px]">
+                    <div className="flex items-center gap-1.5">
                       <span className="bg-[#00e5a0] px-1 rounded text-[8.5px] text-slate-900 font-black">DERIV DECISION SEED</span>
                       <span className="text-emerald-400 font-bold text-[9.5px]">STREAM CLEAR</span>
+                      <span className="text-[9px] text-indigo-300 font-extrabold bg-indigo-500/15 border border-indigo-500/30 px-1.5 py-0.2 rounded animate-pulse">
+                        ⏱️ {nextPredictionSec.toFixed(1)}s
+                      </span>
                     </div>
                     <p className="text-[10px] text-slate-300 leading-tight">
-                      Recommended: <span className="font-bold text-[#00e5a0] uppercase">{activeStrategy.id === 'akapella-under7' ? 'Under 7 Option' : activeStrategy.id.toUpperCase()}</span>. Market conditions analyzed favorable.
+                      Recommended: <span className="font-bold text-[#00e5a0] uppercase">{activeStrategy.id === 'akapella-under7' ? 'Under 7 Option' : activeStrategy.id.toUpperCase()}</span>. Next signal update in <span className="text-[#00e5a0] font-bold">{nextPredictionSec.toFixed(1)}s</span>.
                     </p>
                   </div>
                   <button 

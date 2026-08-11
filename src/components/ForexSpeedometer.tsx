@@ -97,7 +97,7 @@ export default function ForexSpeedometer({
   
   // TradingView & Auto-Focus states
   const [autoFocusEnabled, setAutoFocusEnabled] = useState<boolean>(true);
-  const [lastShiftTime, setLastShiftTime] = useState<number>(0);
+  const lastShiftTimeRef = useRef<number>(0);
   const [lastShiftMsg, setLastShiftMsg] = useState<string>('System scanning all 18 gauge feeds for strong buy or sell momentum...');
   const [tvInterval, setTvInterval] = useState<string>('15');
   const [showInCardChart, setShowInCardChart] = useState<Record<string, boolean>>({});
@@ -232,13 +232,16 @@ export default function ForexSpeedometer({
       
       const now = Date.now();
       // Only shift if it is different from current selection AND at least 8 seconds have passed since last shift
-      if (target.symbol !== keyboardSelectedSymbol && (now - lastShiftTime > 8000)) {
+      if (target.symbol !== keyboardSelectedSymbol && (now - lastShiftTimeRef.current > 8000)) {
         setKeyboardSelectedSymbol(target.symbol);
         if (setActiveSymbol) {
           // Send matching format to main workspace, e.g. "EUR_USD"
-          setActiveSymbol(target.symbol.replace('/', '_'));
+          const targetFormatted = target.symbol.replace('/', '_');
+          if (activeSymbol !== targetFormatted) {
+            setActiveSymbol(targetFormatted);
+          }
         }
-        setLastShiftTime(now);
+        lastShiftTimeRef.current = now;
         const alertMsg = `🎯 Auto-focused ${target.symbol} due to ${target.label} signal (Score: ${target.score}/500)`;
         setLastShiftMsg(alertMsg);
         if (addLog) {
@@ -246,7 +249,7 @@ export default function ForexSpeedometer({
         }
       }
     }
-  }, [livePrices, autoFocusEnabled, keyboardSelectedSymbol, lastShiftTime, setActiveSymbol, addLog]);
+  }, [livePrices, autoFocusEnabled, keyboardSelectedSymbol, activeSymbol, setActiveSymbol, addLog]);
 
   // Sync selection from parent dashboard (convert "_" to "/")
   useEffect(() => {
@@ -556,7 +559,7 @@ export default function ForexSpeedometer({
         }
         setKeyboardSelectedSymbol(symbols[nextIndex]);
         // Delay automatic momentum scanner shifts for 15 seconds to allow manual inspection
-        setLastShiftTime(Date.now() + 15000);
+        lastShiftTimeRef.current = Date.now() + 15000;
         setLastShiftMsg(`⏸️ Auto-scanner paused temporarily due to manual keyboard selection of ${symbols[nextIndex]}`);
         if (addLog) addLog(`⌨️ [Shortcut Navigation]: Selected ${symbols[nextIndex]} for quick trade execution.`);
       }
@@ -1083,7 +1086,7 @@ export default function ForexSpeedometer({
                     setActiveSymbol(symbol.replace('/', '_'));
                   }
                   // Delay automatic momentum scanner shifts for 15 seconds to allow manual inspection
-                  setLastShiftTime(Date.now() + 15000);
+                  lastShiftTimeRef.current = Date.now() + 15000;
                   setLastShiftMsg(`⏸️ Auto-scanner paused temporarily due to manual inspection of ${symbol}`);
                 }}
                 className={`border rounded-2xl flex flex-col justify-between overflow-hidden relative group transition-all duration-300 hover:scale-[1.01] hover:shadow-lg cursor-pointer ${

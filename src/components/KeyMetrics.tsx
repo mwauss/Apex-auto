@@ -1,5 +1,5 @@
 import React, { memo } from 'react';
-import { Zap, DollarSign, Award, Target, TrendingUp, HelpCircle, Lock, Power } from 'lucide-react';
+import { Zap, DollarSign, Award, Target, TrendingUp, HelpCircle, Lock, Power, Wallet, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 
 interface KeyMetricsProps {
   balance: number;
@@ -25,6 +25,7 @@ interface KeyMetricsProps {
   isAppShutdown?: boolean;
   onToggleAppShutdown?: (shutdown: boolean) => void;
   onToggleBot?: () => void;
+  onOpenCashier?: () => void;
 }
 
 function KeyMetrics({
@@ -51,6 +52,7 @@ function KeyMetrics({
   isAppShutdown = false,
   onToggleAppShutdown,
   onToggleBot,
+  onOpenCashier,
 }: KeyMetricsProps) {
   // Target USD value
   const targetUSD = stakeSizing * (cycleTargetProfitPct / 100);
@@ -78,15 +80,38 @@ function KeyMetrics({
     <div id="key-metrics-grid" className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
       
       {/* CARD 1: CAPITAL BALANCE */}
-      <div className="bg-[#12162690] border border-[#ffffff12] p-5 rounded-2xl backdrop-blur-md relative overflow-hidden group hover:border-[#00e5a0]/40 transition-colors">
+      <div className="bg-[#12162690] border border-[#ffffff12] p-5 rounded-2xl backdrop-blur-md relative overflow-hidden group hover:border-[#00e5a0]/40 transition-colors flex flex-col justify-between">
         <div className="absolute top-0 right-0 w-24 h-24 bg-[#00e5a0] opacity-[0.02] rounded-full blur-2xl group-hover:opacity-[0.04] transition-opacity" />
-        <div className="flex justify-between items-start mb-2">
-          <span className="text-xs font-bold text-[#889dbe] uppercase tracking-wider block font-mono">CAPITAL BALANCE</span>
-          <span className="text-[10px] font-mono bg-cyan-500/10 text-[#00e5ff] px-1.5 py-0.5 rounded uppercase font-bold">USD</span>
+        <div>
+          <div className="flex justify-between items-start mb-2">
+            <span className="text-xs font-bold text-[#889dbe] uppercase tracking-wider block font-mono">CAPITAL BALANCE</span>
+            <span className="text-[10px] font-mono bg-cyan-500/10 text-[#00e5ff] px-1.5 py-0.5 rounded uppercase font-bold">USD</span>
+          </div>
+          <div className="text-2xl font-black text-slate-100 font-mono tracking-tight my-1 relative flex items-center justify-between">
+            <span>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+          </div>
         </div>
-        <div className="text-2xl font-black text-slate-100 font-mono tracking-tight my-1 relative flex items-center justify-between">
-          <span>${balance.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+
+        {/* CASHIER QUICK DEPOSIT / WITHDRAW ACTION BUTTONS */}
+        <div className="pt-2 mt-1 border-t border-white/10 flex items-center gap-1.5 font-mono">
+          <button
+            onClick={() => onOpenCashier && onOpenCashier()}
+            className="flex-1 py-1 px-2 rounded-lg bg-[#00e5a0]/15 hover:bg-[#00e5a0]/25 border border-[#00e5a0]/40 text-[#00e5a0] text-[9.5px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer uppercase"
+            title="Deposit funds via Deriv Cashier"
+          >
+            <ArrowDownLeft size={11} />
+            <span>Deposit</span>
+          </button>
+          <button
+            onClick={() => onOpenCashier && onOpenCashier()}
+            className="flex-1 py-1 px-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-[9.5px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer uppercase"
+            title="Withdraw funds via Deriv Cashier"
+          >
+            <ArrowUpRight size={11} />
+            <span>Withdraw</span>
+          </button>
         </div>
+
         {currentTickCount > 0 ? (
           <div className="text-[10px] text-rose-400 font-mono mt-1.5 flex justify-between items-center bg-rose-500/10 p-1.5 rounded border border-rose-500/15">
             <span className="flex items-center gap-1.5">
@@ -97,7 +122,7 @@ function KeyMetrics({
           </div>
         ) : (
           <div className="space-y-1">
-            <div className="text-[10px] text-[#8891b0] font-mono mt-1.5 flex justify-between">
+            <div className="text-[10px] text-[#8891b0] font-mono mt-1 flex justify-between">
               <span>Base Sizing:</span>
               <span className="text-[#00e5a0] font-bold">${stakeSizing.toFixed(2)}</span>
             </div>

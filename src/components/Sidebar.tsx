@@ -1,7 +1,7 @@
 import React, { memo } from 'react';
 import { 
   Flame, Radio, Activity, Database, Sliders, Cpu, Code, ChevronRight, Lock, Zap, Sun, Moon, Crown,
-  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown, BarChart2, Camera, BookOpen
+  TrendingUp, LayoutDashboard, Clock, User, Globe, Settings, ArrowUpDown, BarChart2, Camera, BookOpen, Columns, Wallet, ArrowDownLeft, ArrowUpRight
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -18,6 +18,7 @@ interface SidebarProps {
   setIsCollapsed?: (collapsed: boolean) => void;
   isPremium?: boolean;
   activeContractId?: number | null;
+  onOpenCashier?: () => void;
 }
 
 function Sidebar({
@@ -34,6 +35,7 @@ function Sidebar({
   setIsCollapsed,
   isPremium = false,
   activeContractId = null,
+  onOpenCashier,
 }: SidebarProps) {
   const handleNavClick = (tab: string) => {
     setActiveTab(tab);
@@ -143,6 +145,22 @@ function Sidebar({
           <span className="text-[8px] font-mono font-bold text-slate-500 uppercase tracking-widest block px-3 mb-1.5">CORE NAVIGATION</span>
           
           <button 
+            id="btn-nav-cashier"
+            onClick={() => {
+              if (onOpenCashier) onOpenCashier();
+            }}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-bold tracking-wide transition-all cursor-pointer bg-gradient-to-r from-emerald-950/80 to-slate-900 border border-emerald-500/30 text-[#00e5a0] hover:border-emerald-400 hover:brightness-110 my-1 shadow-md"
+          >
+            <div className="flex items-center gap-2.5">
+              <Wallet size={16} className="text-[#00e5a0] animate-pulse" />
+              <span>DERIV CASHIER</span>
+            </div>
+            <span className="text-[9px] bg-[#00e5a0] text-slate-950 font-black px-1.5 py-0.5 rounded font-mono uppercase">
+              DEPOSIT / WITHDRAW
+            </span>
+          </button>
+
+          <button 
             id="btn-nav-markets"
             onClick={() => handleNavClick('markets')}
             className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
@@ -172,6 +190,22 @@ function Sidebar({
               <span>DASHBOARD / PORTFOLIO</span>
             </div>
             <span className="text-[9px] bg-[#00e5a0]/20 text-[#00e5a0] font-mono font-bold px-1.5 py-0.5 rounded">LIVE</span>
+          </button>
+
+          <button 
+            id="btn-nav-split-analysis"
+            onClick={() => handleNavClick('split-analysis')}
+            className={`w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-semibold tracking-wide transition-all cursor-pointer ${
+              activeTab === 'split-analysis' 
+                ? 'bg-[#00e5a0]/10 text-[#00e5a0] border-l-2 border-[#00e5a0]' 
+                : 'text-[#8891b0] hover:bg-[#ffffff05] hover:text-[#e8eaf2]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5">
+              <Columns size={16} className="text-[#00e5a0]" />
+              <span>SPLIT ANALYSIS DOCK</span>
+            </div>
+            <span className="text-[9px] bg-indigo-500/20 text-indigo-300 font-mono font-bold px-1.5 py-0.5 rounded animate-pulse">DERIV</span>
           </button>
 
           <button 

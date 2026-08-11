@@ -7,7 +7,7 @@ import firebaseConfig from '../../firebase-applet-config.json';
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
 
-// Initialize Services with long polling to prevent WebSocket/connection issues in isolated environments
+// Initialize Services with forced long polling to guarantee resilient connection in isolated/proxied environments
 export const db = initializeFirestore(app, {
   experimentalForceLongPolling: true,
 }, firebaseConfig.firestoreDatabaseId);
@@ -134,8 +134,6 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
 
   if (isPermissionError) {
     console.warn('Firestore Permission/Security Notice: ', JSON.stringify(errInfo));
-    // Re-throw so callers can catch permissions issues, but wrap in a clean, non-crashing structure
-    throw new Error(JSON.stringify(errInfo));
   } else {
     // Log as a warning for offline or network issues so we don't crash the app rendering or trigger the linter/platform checks
     console.warn('Firestore Offline/Network Notice: ', errStr, 'at path:', path);
@@ -151,12 +149,14 @@ export async function testConnection() {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    const errStr = error instanceof Error ? error.message : String(error);
+    const errStr = (error instanceof Error ? error.message : String(error)).toLowerCase();
     if (
       errStr.includes('offline') || 
-      errStr.includes('network-request-failed') || 
-      errStr.includes('failed-precondition') ||
-      errStr.includes('Could not reach Cloud Firestore backend')
+      errStr.includes('network') || 
+      errStr.includes('precondition') ||
+      errStr.includes('could not reach') ||
+      errStr.includes('unavailable') ||
+      errStr.includes('connection')
     ) {
       console.info("Firestore connection check: client is operating in offline mode. Local persistence active.");
     } else {

@@ -4,7 +4,7 @@ import {
   Zap, ShieldAlert, Play, Square, Settings, RefreshCw, Trash2, Globe, 
   LayoutDashboard, ArrowUpDown, Camera, Clock, BarChart2, Database, 
   Code, Shield, Lock, Unlock, Moon, Sun, Flame, X, ChevronRight, HelpCircle,
-  Activity, User, Crown, Cpu, BookOpen
+  Activity, User, Crown, Cpu, BookOpen, Columns, Wallet, ArrowRightLeft
 } from 'lucide-react';
 
 interface RiskPreset {
@@ -42,6 +42,9 @@ interface TraderFastDockProps {
   websocketActive: boolean;
   stakeSizing: number;
   updateStakeSizingManually: (valOrFn: number | ((prev: number) => number)) => void;
+  onOpenCashier?: () => void;
+  accountMode?: string;
+  setAccountMode?: (mode: 'demo' | 'real') => void;
 }
 
 export default function TraderFastDock({
@@ -66,7 +69,10 @@ export default function TraderFastDock({
   derivAuthorized,
   websocketActive,
   stakeSizing,
-  updateStakeSizingManually
+  updateStakeSizingManually,
+  onOpenCashier,
+  accountMode = 'demo',
+  setAccountMode
 }: TraderFastDockProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
@@ -114,11 +120,12 @@ export default function TraderFastDock({
   const coreNavTabs = [
     { id: 'markets', label: 'MARKETS', icon: Globe, color: 'text-[#00e5a0]' },
     { id: 'cockpit', label: 'DASHBOARD', icon: LayoutDashboard, color: 'text-emerald-400' },
+    { id: 'split-analysis', label: 'SPLIT DOCK', icon: Columns, color: 'text-indigo-400' },
     { id: 'positions', label: 'POSITIONS', icon: Activity, color: 'text-rose-400' },
-    { id: 'trade', label: 'RAPID TRADE', icon: ArrowUpDown, color: 'text-indigo-400' },
+    { id: 'trade', label: 'RAPID TRADE', icon: ArrowUpDown, color: 'text-teal-400' },
     { id: 'chart-analysis', label: 'AI VISION', icon: Camera, color: 'text-sky-400' },
     { id: 'journal', label: 'ACTIVITY', icon: Clock, color: 'text-slate-400' },
-    { id: 'auth', label: 'PROFILE', icon: User, color: 'text-slate-300' }
+    { id: 'auth', label: 'PROFILE', icon: User, color: 'text-emerald-300' }
   ];
 
   const advancedNavTabs = [
@@ -539,14 +546,67 @@ export default function TraderFastDock({
                 <div className="space-y-3 bg-slate-950/45 p-3 rounded-xl border border-white/5 font-mono">
                   <div className="flex justify-between items-center pb-1 border-b border-white/5">
                     <span className="text-[8.5px] font-bold text-slate-450 uppercase tracking-widest block">
-                      🎯 HUD NAVIGATION HUD CONTROL
+                      🎯 HUD NAVIGATION CONTROL
+                    </span>
+                    <span className="text-[7.5px] bg-emerald-500/10 text-[#00e5a0] px-1.5 py-0.5 rounded font-bold uppercase">
+                      ALL SIDEBAR ITEMS
                     </span>
                   </div>
 
+                  {/* FAST CASHIER & ACCOUNT MODE DOCK */}
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      id="hud-fast-cashier-btn"
+                      onClick={() => {
+                        if (onOpenCashier) onOpenCashier();
+                        setIsOpen(false);
+                      }}
+                      className="p-2 rounded-lg bg-gradient-to-r from-emerald-950/80 to-slate-900 border border-emerald-500/40 text-[#00e5a0] hover:border-emerald-400 hover:brightness-110 flex items-center justify-between text-left transition-all cursor-pointer shadow-md group"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <Wallet size={13} className="text-[#00e5a0] animate-pulse" />
+                        <div>
+                          <span className="text-[8.5px] font-black uppercase tracking-wider block">CASHIER</span>
+                          <span className="text-[7px] text-emerald-300/80 block">DEPOSIT / WITHDRAW</span>
+                        </div>
+                      </div>
+                      <ChevronRight size={12} className="text-[#00e5a0] group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+
+                    <button
+                      id="hud-account-mode-btn"
+                      onClick={() => {
+                        if (setAccountMode) {
+                          const nextMode = accountMode === 'demo' ? 'real' : 'demo';
+                          setAccountMode(nextMode);
+                          addLog(`🔄 [Fast HUD]: Switched trading account portfolio mode to: ${nextMode.toUpperCase()}`);
+                        }
+                      }}
+                      className={`p-2 rounded-lg border flex items-center justify-between text-left transition-all cursor-pointer ${
+                        accountMode === 'real'
+                          ? 'bg-rose-950/40 border-rose-500/40 text-rose-400 hover:bg-rose-900/50'
+                          : 'bg-emerald-950/40 border-emerald-500/40 text-[#00e5a0] hover:bg-emerald-900/50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <ArrowRightLeft size={13} className="animate-pulse" />
+                        <div>
+                          <span className="text-[8.5px] font-black uppercase tracking-wider block">
+                            {accountMode === 'real' ? 'REAL ACCT' : 'DEMO ACCT'}
+                          </span>
+                          <span className="text-[7px] opacity-80 block">
+                            {accountMode === 'real' ? 'LIVE FUNDS' : 'SANDBOX'}
+                          </span>
+                        </div>
+                      </div>
+                      <span className="text-[7.5px] font-bold px-1 rounded bg-black/40">TOGGLE</span>
+                    </button>
+                  </div>
+
                   {/* Core Navigation Group */}
-                  <div className="space-y-1.5">
+                  <div className="space-y-1.5 pt-1">
                     <span className="text-[7.5px] text-slate-500 font-bold uppercase tracking-wider block">Core Navigation</span>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-4 gap-1.5">
                       {coreNavTabs.map(tab => {
                         const isActive = activeTab === tab.id;
                         const IconComp = tab.icon;
@@ -557,14 +617,14 @@ export default function TraderFastDock({
                               setActiveTab(tab.id);
                               setIsOpen(false); // Close dock on jump for focus
                             }}
-                            className={`p-2 rounded-lg border text-[8px] font-bold flex flex-col items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                            className={`p-2 rounded-lg border text-[8px] font-bold flex flex-col items-center justify-center gap-1 transition-all cursor-pointer ${
                               isActive
                                 ? 'bg-slate-900 border-[#00e5a0]/50 text-white shadow-md shadow-[#00e5a0]/5'
                                 : 'bg-[#05070e] border-[#ffffff03] text-slate-400 hover:border-white/10 hover:bg-slate-900 hover:text-slate-200'
                             }`}
                           >
                             <IconComp size={12} className={isActive ? 'text-[#00e5a0]' : tab.color} />
-                            <span className="text-[7.5px] uppercase tracking-wide leading-none text-center truncate w-full">{tab.label}</span>
+                            <span className="text-[7px] uppercase tracking-wide leading-none text-center truncate w-full">{tab.label}</span>
                           </button>
                         );
                       })}

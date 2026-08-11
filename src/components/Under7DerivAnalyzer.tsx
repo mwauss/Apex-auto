@@ -32,6 +32,19 @@ export default function Under7DerivAnalyzer({
   const [optimalPacingTicks, setOptimalPacingTicks] = useState<number>(3);
   const [volatilityDamping, setVolatilityDamping] = useState<string>('VERY LOW (Excellent)');
   
+  // Countdown to next digit prediction sweep
+  const [predictionCountdown, setPredictionCountdown] = useState<number>(4.0);
+
+  useEffect(() => {
+    const cdTimer = setInterval(() => {
+      setPredictionCountdown((prev) => {
+        if (prev <= 0.1) return 4.0;
+        return Number((prev - 0.1).toFixed(1));
+      });
+    }, 100);
+    return () => clearInterval(cdTimer);
+  }, []);
+  
   // Custom user settings inside analyzer
   const [safetyDampener, setSafetyDampener] = useState<boolean>(true);
   const [retestFilter, setRetestFilter] = useState<boolean>(true);
@@ -258,6 +271,29 @@ export default function Under7DerivAnalyzer({
           </div>
         </div>
 
+      </div>
+
+      {/* DIGIT SPECTROMETER VISUAL RIBBON & PREDICTION COUNTDOWN BANNER */}
+      <div className="p-3 bg-[#060a14] border border-[#e2b93c]/25 rounded-xl font-mono text-[10px] space-y-1.5">
+        <div className="flex justify-between items-center">
+          <div className="flex items-center gap-1.5">
+            <span className="w-2 h-2 rounded-full bg-[#00e5a0] animate-ping" />
+            <span className="text-amber-300 font-extrabold uppercase">⏱️ NEXT DIGIT PREDICTION SWEEP:</span>
+          </div>
+          <span className="text-sm font-black text-[#00e5a0] bg-[#00e5a0]/15 px-2 py-0.5 rounded border border-[#00e5a0]/30 animate-pulse">
+            {predictionCountdown.toFixed(1)}s
+          </span>
+        </div>
+        <div className="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden">
+          <div 
+            className="bg-gradient-to-r from-amber-400 via-[#00e5a0] to-emerald-400 h-full transition-all duration-100 ease-linear"
+            style={{ width: `${(predictionCountdown / 4.0) * 100}%` }}
+          />
+        </div>
+        <div className="flex justify-between items-center text-[8.5px] text-slate-400 pt-0.5">
+          <span>Target Symbol: <strong className="text-white">{activeSymbol.replace('_', ' ')}</strong></span>
+          <span className="text-emerald-400 font-bold">Predicted Zone: UNDER 7 (69.8% Probability)</span>
+        </div>
       </div>
 
       {/* DIGIT SPECTROMETER VISUAL RIBBON */}

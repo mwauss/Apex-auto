@@ -46,6 +46,8 @@ export const D3VolumeProfileChart: React.FC<D3VolumeProfileChartProps> = ({
     setBrushedRange(null);
   }, [activeSymbol]);
 
+  const lastTickPriceRef = useRef<number>(currentPrice);
+
   // Re-seed history on asset switch
   useEffect(() => {
     if (!activeSymbol || !currentPrice) return;
@@ -114,23 +116,24 @@ export const D3VolumeProfileChart: React.FC<D3VolumeProfileChartProps> = ({
       
       setTicks(generatedTicks);
       setCurrentSymbol(activeSymbol);
+      lastTickPriceRef.current = currentPrice;
     };
 
     if (activeSymbol !== currentSymbol || ticks.length === 0) {
       seedHistory();
     }
-  }, [activeSymbol, currentPrice, priceHistory, currentSymbol, ticks.length]);
+  }, [activeSymbol, currentSymbol]);
 
   // Dynamically append new parent live ticks to the scrolling window
   useEffect(() => {
-    if (!currentPrice || !activeSymbol || activeSymbol !== currentSymbol || ticks.length === 0) return;
+    if (!currentPrice || !activeSymbol || activeSymbol !== currentSymbol) return;
     
-    const lastTick = ticks[ticks.length - 1];
-    if (Math.abs(lastTick.price - currentPrice) < 0.00001) return; // Ignore identical prices
+    if (Math.abs(lastTickPriceRef.current - currentPrice) < 0.00001) return; // Ignore identical prices
     
     const now = new Date();
-    const direction = currentPrice >= lastTick.price ? 'bullish' : 'bearish';
+    const direction = currentPrice >= lastTickPriceRef.current ? 'bullish' : 'bearish';
     const baseVolume = Math.floor(110 + Math.random() * 160);
+    lastTickPriceRef.current = currentPrice;
     
     const newTick: TickData = {
       time: now,
@@ -141,7 +144,7 @@ export const D3VolumeProfileChart: React.FC<D3VolumeProfileChartProps> = ({
     };
     
     setTicks(prev => [...prev.slice(1), newTick]);
-  }, [currentPrice, activeSymbol, currentSymbol, ticks]);
+  }, [currentPrice, activeSymbol, currentSymbol]);
 
   // Filter ticks based on brushed range
   const filteredTicks = useMemo(() => {

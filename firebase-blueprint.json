@@ -11,6 +11,8 @@
         "hftSpeedMs": { "type": "integer" },
         "requireStartConfirm": { "type": "boolean" },
         "startingBalance": { "type": "number" },
+        "derivToken": { "type": "string" },
+        "derivAppId": { "type": "string" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email"]

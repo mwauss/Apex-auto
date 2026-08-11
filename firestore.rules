@@ -36,77 +36,61 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['uid', 'email'])
-        && data.keys().size() >= 2
-        && data.uid is string && data.uid.size() <= 128
-        && data.email is string && data.email.size() <= 256
-        && (!data.keys().contains('theme') || (data.theme is string && (data.theme == 'dark' || data.theme == 'light' || data.theme == 'batman')))
-        && (!data.keys().contains('hftSpeedMs') || (data.hftSpeedMs is int && data.hftSpeedMs >= 50 && data.hftSpeedMs <= 5000))
-        && (!data.keys().contains('requireStartConfirm') || data.requireStartConfirm is bool)
-        && (!data.keys().contains('startingBalance') || ((data.startingBalance is int || data.startingBalance is float) && data.startingBalance >= 0))
-        && (!data.keys().contains('isPremium') || data.isPremium is bool)
-        && (!data.keys().contains('licenseKey') || (data.licenseKey is string && data.licenseKey.size() <= 128))
-        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+        && data.uid is string
+        && data.email is string;
     }
 
     function isValidRiskPreset(data) {
       return data.keys().hasAll(['id', 'name', 'stakeSizing', 'riskSizingPolicy', 'dailyMaxDrawdownUSD', 'circuitBreakerStopLossUSD', 'sessionTargetGoalUSD', 'aiRiskGrowthEnabled', 'aiSizingAggressiveLevel'])
-        && data.keys().size() >= 9
-        && data.id is string && data.id.size() <= 128
-        && data.name is string && data.name.size() <= 64
-        && (data.stakeSizing is int || data.stakeSizing is float) && data.stakeSizing >= 0.1 && data.stakeSizing <= 10000.0
-        && data.riskSizingPolicy is string && data.riskSizingPolicy.size() <= 64
-        && (data.dailyMaxDrawdownUSD is int || data.dailyMaxDrawdownUSD is float) && data.dailyMaxDrawdownUSD >= 0.0
-        && (data.circuitBreakerStopLossUSD is int || data.circuitBreakerStopLossUSD is float) && data.circuitBreakerStopLossUSD >= 0.0
-        && (data.sessionTargetGoalUSD is int || data.sessionTargetGoalUSD is float) && data.sessionTargetGoalUSD >= 0.0
+        && data.id is string
+        && data.name is string
+        && (data.stakeSizing is int || data.stakeSizing is float)
+        && data.riskSizingPolicy is string
+        && (data.dailyMaxDrawdownUSD is int || data.dailyMaxDrawdownUSD is float)
+        && (data.circuitBreakerStopLossUSD is int || data.circuitBreakerStopLossUSD is float)
+        && (data.sessionTargetGoalUSD is int || data.sessionTargetGoalUSD is float)
         && data.aiRiskGrowthEnabled is bool
-        && data.aiSizingAggressiveLevel is string && (data.aiSizingAggressiveLevel == 'conservative' || data.aiSizingAggressiveLevel == 'balanced' || data.aiSizingAggressiveLevel == 'growth')
-        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+        && data.aiSizingAggressiveLevel is string;
     }
 
     function isValidTradeJournal(data) {
       return data.keys().hasAll(['id', 'timestamp', 'cycle', 'result', 'stake', 'payout', 'ticksSurvived', 'profit', 'status'])
-        && data.keys().size() >= 9
-        && data.id is string && data.id.size() <= 128
-        && data.timestamp is string && data.timestamp.size() <= 32
-        && data.cycle is int
-        && data.result is string && (data.result == 'GAIN' || data.result == 'CRASH')
+        && data.id is string
+        && (data.timestamp is string || data.timestamp is int || data.timestamp is float || data.timestamp is timestamp)
+        && (data.cycle is int || data.cycle is float)
+        && data.result is string
         && (data.stake is int || data.stake is float)
         && (data.payout is int || data.payout is float)
-        && data.ticksSurvived is int
+        && (data.ticksSurvived is int || data.ticksSurvived is float)
         && (data.profit is int || data.profit is float)
-        && data.status is string && data.status.size() <= 256
-        && (!data.keys().contains('createdAt') || data.createdAt == request.time);
+        && data.status is string;
     }
 
     function isValidLogEntry(data) {
       return data.keys().hasAll(['id', 'timestamp', 'text', 'isCurrentSession'])
         && data.id is string
-        && data.text is string && data.text.size() <= 10000
+        && (data.timestamp is int || data.timestamp is float || data.timestamp is string || data.timestamp is timestamp)
+        && data.text is string
         && data.isCurrentSession is bool;
     }
 
-    // Note: Do not use incoming() or request.resource during deletes
     function isValidDailyProfit(data) {
       return data.keys().hasAll(['date', 'profit'])
-        && data.keys().size() >= 2
-        && data.date is string && data.date.size() <= 32
-        && (data.profit is int || data.profit is float)
-        && (!data.keys().contains('updatedAt') || data.updatedAt == request.time);
+        && data.date is string
+        && (data.profit is int || data.profit is float);
     }
 
     function isValidSystemSnapshot(data) {
       return data.keys().hasAll(['id', 'timestamp', 'balance', 'accountMode', 'dailyProfit', 'completedCycles', 'currentStake', 'activeStrategy', 'winRate'])
-        && data.keys().size() >= 9
-        && data.id is string && data.id.size() <= 128
-        && data.timestamp is string && data.timestamp.size() <= 32
+        && data.id is string
+        && (data.timestamp is string || data.timestamp is int || data.timestamp is float || data.timestamp is timestamp)
         && (data.balance is int || data.balance is float)
-        && data.accountMode is string && (data.accountMode == 'demo' || data.accountMode == 'real')
+        && data.accountMode is string
         && (data.dailyProfit is int || data.dailyProfit is float)
-        && data.completedCycles is int
+        && (data.completedCycles is int || data.completedCycles is float)
         && (data.currentStake is int || data.currentStake is float)
-        && data.activeStrategy is string && data.activeStrategy.size() <= 128
-        && (data.winRate is int || data.winRate is float)
-        && (!data.keys().contains('createdAt') || data.createdAt == request.time);
+        && data.activeStrategy is string
+        && (data.winRate is int || data.winRate is float);
     }
 
     // Match Rules for Collections

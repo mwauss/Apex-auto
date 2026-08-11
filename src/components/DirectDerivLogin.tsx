@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Plus, Trash2, Check, ChevronDown, Key, User, ShieldCheck, X, Server, Eye, EyeOff, Terminal } from 'lucide-react';
+import { Plus, Trash2, Check, ChevronDown, Key, User, ShieldCheck, X, Server, Eye, EyeOff, Terminal, ExternalLink, Globe, LogIn } from 'lucide-react';
 
 export interface DerivAccount {
   id: string;
@@ -29,7 +29,7 @@ export default function DirectDerivLogin({
   theme
 }: DirectDerivLoginProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<'token' | 'credentials'>('token');
+  const [activeTab, setActiveTab] = useState<'token' | 'credentials' | 'oauth'>('oauth');
   
   // API Token form states
   const [newToken, setNewToken] = useState('');
@@ -40,6 +40,9 @@ export default function DirectDerivLogin({
   const [password, setPassword] = useState('');
   const [server, setServer] = useState('wss://ws.derivws.com/websockets/v3');
   const [showPassword, setShowPassword] = useState(false);
+  
+  // OAuth states
+  const [oauthAppId, setOauthAppId] = useState('1089');
   
   // Handshake and error states
   const [error, setError] = useState('');
@@ -217,6 +220,16 @@ export default function DirectDerivLogin({
               {/* TABS NAVIGATION */}
               <div className="flex border-b border-[#ffffff08]">
                 <button
+                  onClick={() => { setActiveTab('oauth'); setError(''); }}
+                  className={`flex-1 pb-1.5 text-center text-[9px] font-bold tracking-wider uppercase transition-colors border-b ${
+                    activeTab === 'oauth'
+                      ? 'border-[#00e5a0] text-[#00e5a0]'
+                      : 'border-transparent text-slate-550 hover:text-slate-350'
+                  }`}
+                >
+                  Deriv OAuth
+                </button>
+                <button
                   onClick={() => { setActiveTab('token'); setError(''); }}
                   className={`flex-1 pb-1.5 text-center text-[9px] font-bold tracking-wider uppercase transition-colors border-b ${
                     activeTab === 'token'
@@ -224,7 +237,7 @@ export default function DirectDerivLogin({
                       : 'border-transparent text-slate-550 hover:text-slate-350'
                   }`}
                 >
-                  API Token (PAT)
+                  API Token
                 </button>
                 <button
                   onClick={() => { setActiveTab('credentials'); setError(''); }}
@@ -234,9 +247,72 @@ export default function DirectDerivLogin({
                       : 'border-transparent text-slate-550 hover:text-slate-350'
                   }`}
                 >
-                  Direct Login
+                  Account ID
                 </button>
               </div>
+
+              {/* DERIV OAUTH DIRECT TAB */}
+              {activeTab === 'oauth' && (
+                <div className="space-y-2.5">
+                  <div className="p-2.5 bg-[#080c18] border border-[#00e5a0]/20 rounded-lg text-[10px] space-y-1.5 text-slate-350">
+                    <div className="flex items-center gap-1.5 font-bold text-[#00e5a0]">
+                      <Globe size={12} />
+                      <span>One-Click Deriv OAuth 2.0</span>
+                    </div>
+                    <p className="text-[9.5px] leading-relaxed text-slate-400">
+                      Authorize securely on Deriv.com. You will be redirected to grant read &amp; trade scope, then returned automatically.
+                    </p>
+                  </div>
+
+                  <div className="relative">
+                    <Server size={11} className="absolute left-2.5 top-2.5 text-slate-500" />
+                    <input
+                      type="text"
+                      placeholder="Deriv App ID (Default: 1089)"
+                      value={oauthAppId}
+                      onChange={e => setOauthAppId(e.target.value.replace(/\D/g, ''))}
+                      className="w-full bg-[#0e1322] border border-[#ffffff0f] rounded py-1.5 pl-7 pr-2 text-[11px] text-slate-300 placeholder-slate-600 focus:outline-none focus:border-[#00e5a0]/40 font-mono"
+                    />
+                  </div>
+
+                  <a
+                    href={`https://oauth.deriv.com/oauth2/authorize?app_id=${oauthAppId || '1089'}&l=EN`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      const url = `https://oauth.deriv.com/oauth2/authorize?app_id=${oauthAppId || '1089'}&l=EN`;
+                      window.open(url, 'DerivOAuth', 'width=700,height=800,scrollbars=yes');
+                    }}
+                    className="w-full py-2 rounded-lg bg-gradient-to-r from-[#00e5a0] to-[#00b87a] hover:brightness-110 text-slate-950 font-black text-[10.5px] flex items-center justify-center gap-1.5 transition-all cursor-pointer uppercase shadow-lg shadow-[#00e5a0]/15"
+                  >
+                    <LogIn size={12} />
+                    <span>Authorize on Deriv.com ↗</span>
+                  </a>
+
+                  {/* Copyable Redirect URL for Deriv API Portal */}
+                  <div className="pt-2 border-t border-white/5 space-y-1">
+                    <span className="text-[9px] font-bold text-slate-400 font-mono uppercase block">
+                      📋 Your App Redirect URL (OAuth Callback):
+                    </span>
+                    <div className="flex items-center gap-1.5 bg-[#0e1322] border border-[#ffffff0f] rounded px-2 py-1">
+                      <span className="text-[10px] font-mono text-[#00e5a0] truncate flex-1 select-all">
+                        {typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-up26xscs73mfuwgnmmdezo-836373730841.europe-west2.run.app'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const currentUrl = typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-up26xscs73mfuwgnmmdezo-836373730841.europe-west2.run.app';
+                          navigator.clipboard.writeText(currentUrl);
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-[#00e5a0]/20 hover:bg-[#00e5a0]/30 text-[#00e5a0] text-[9px] font-mono font-bold cursor-pointer transition-all"
+                      >
+                        COPY
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* API TOKEN FORM */}
               {activeTab === 'token' && (
@@ -305,7 +381,7 @@ export default function DirectDerivLogin({
                       <Key size={11} className="absolute left-2.5 top-2.5 text-slate-500" />
                       <input
                         type={showPassword ? "text" : "password"}
-                        placeholder="Credentials Password / Access Key"
+                        placeholder="API Token (PAT) / Access Key"
                         value={password}
                         onChange={e => {
                           setPassword(e.target.value);
@@ -343,7 +419,7 @@ export default function DirectDerivLogin({
                     className="w-full py-1.5 rounded bg-[#00e5a0] hover:bg-[#00c78a] text-black font-black text-[10px] flex items-center justify-center gap-1 transition-colors cursor-pointer uppercase shadow-md"
                   >
                     <ShieldCheck size={12} />
-                    <span>Direct Handshake Login</span>
+                    <span>Couple & Authorize Account</span>
                   </button>
                 </form>
               )}

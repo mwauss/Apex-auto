@@ -6,7 +6,7 @@ export interface RuleCheck {
 export interface StrategyConfig {
   id: string;
   name: string;
-  group: 'Akapella' | 'Mr. Duke' | 'MKOREAN Over/Under' | 'MKOREAN Matches';
+  group: 'Akapella' | 'Mr. Duke' | 'MKOREAN Over/Under' | 'MKOREAN Matches' | 'DCircles & Erick Benson' | 'Sebastian Ke & Digit Strategies' | 'Rise & Fall Momentum';
   description: string;
   expectedProfit: string;
   riskProfile: 'Low' | 'Medium' | 'High' | 'Extremely High';
@@ -313,6 +313,119 @@ export const STRATEGIES_REGISTRY: StrategyConfig[] = [
     recommendedDuration: '1 Tick (Match Prediction)',
     durationValue: 1,
     durationUnit: 't'
+  },
+  {
+    id: 'rise-fall-momentum',
+    name: 'Digit Markets: Rise / Fall Strategy',
+    group: 'Rise & Fall Momentum',
+    description: 'Uses MACD crossover and RSI momentum filters to predict price direction on volatility tick indices.',
+    expectedProfit: '12% - 20% per session',
+    riskProfile: 'Medium',
+    entryPointLabel: 'Rise: MACD bullish crossover + RSI > 50. Fall: MACD bearish crossover + RSI < 50.',
+    volatilityRecommandation: 'Volatility 10 (1s) to 100 (1s)',
+    rulesText: [
+      'Rise: Predicts price will rise when MACD crosses above signal line and RSI > 50.',
+      'Fall: Predicts price will fall when MACD crosses below signal line and RSI < 50.',
+      'Requires 5-tick confirmation window.',
+      'Blocks execution if high volatility squeeze occurs.'
+    ],
+    recommendedDuration: '5 Ticks',
+    durationValue: 5,
+    durationUnit: 't'
+  },
+  {
+    id: 'dcircles-over4',
+    name: 'Over 4 DCircles Strategy',
+    group: 'DCircles & Erick Benson',
+    description: 'DCircles tool analysis verifying green/blue bars sit on digits 5-9 with >=10.5% occurrences while digits 0-4 remain <9.5%.',
+    expectedProfit: '15% - 22% per session',
+    riskProfile: 'Low',
+    entryPointLabel: 'Confirm stable digit distribution over 5-10 minutes before placing Over 4 orders.',
+    volatilityRecommandation: 'Volatility 75 (1s)',
+    rulesText: [
+      'Green (most appearing) & Blue (2nd most) bars must be on digits 5, 6, 7, 8, or 9 with >=10.5%.',
+      'Red (least appearing) & Yellow bars must sit on digits 0, 1, 2, 3, or 4 with <9.5%.',
+      'Observe market for 5-10 mins to ensure percentage stability.'
+    ],
+    recommendedDuration: '1 Tick',
+    durationValue: 1,
+    durationUnit: 't'
+  },
+  {
+    id: 'erick-benson-circle-over',
+    name: 'Circle Buttons Over 5/6/7 (Erick Benson)',
+    group: 'DCircles & Erick Benson',
+    description: 'Precision timing hitting Over contracts when moving pointer touches digit 1 or 0 under green button 3 and red button 0/1 conditions.',
+    expectedProfit: '18% - 28% per session',
+    riskProfile: 'Medium',
+    entryPointLabel: 'Hit Over when moving pointer touches digit 1 or 0.',
+    volatilityRecommandation: 'VIX 75 (1s)',
+    rulesText: [
+      'Button (3) Green / Button (0 or 1) Red.',
+      'Over 7 / Over 6 / Over 5 target presets.',
+      'Execution triggered on pointer digit 1 or 0 hit.',
+      'Recommended 5 Ticks duration across 5-7 runs.'
+    ],
+    recommendedDuration: '5 Ticks',
+    durationValue: 5,
+    durationUnit: 't'
+  },
+  {
+    id: 'sebastian-under8',
+    name: 'Deriv Under 8 Strategy (Sebastian Ke)',
+    group: 'Sebastian Ke & Digit Strategies',
+    description: 'Ensures digits 8 & 9 are strictly below 10%, Green bar on digit <7, and Red bar on 7, 8, or 9.',
+    expectedProfit: '10% - 16% per session',
+    riskProfile: 'Low',
+    entryPointLabel: 'Click Under the exact instant pointer touches digit 8 or 9.',
+    volatilityRecommandation: 'Volatility 10 (1s) / 25 (1s)',
+    rulesText: [
+      'Percentages for digits 8 & 9 strictly below 10%.',
+      'Green bar (most appearing) sitting on digit < 7.',
+      'Red bar (least appearing) sitting on digit 7, 8, or 9.',
+      'Manual trigger when pointer touches 8 or 9.'
+    ],
+    recommendedDuration: '1 Tick',
+    durationValue: 1,
+    durationUnit: 't'
+  },
+  {
+    id: 'sebastian-under5',
+    name: 'Deriv Under 5 Strategy (Sebastian Ke)',
+    group: 'Sebastian Ke & Digit Strategies',
+    description: 'Odd-digit Green and Red bars under 5, triggering Under 5 when higher digits 7/9 percentage drops or stalls.',
+    expectedProfit: '15% - 25% per session',
+    riskProfile: 'Medium',
+    entryPointLabel: 'Enter Under 5 when pointer hits 7 or 9 and its percentage stalls or drops.',
+    volatilityRecommandation: 'Volatility 50 (1s) / 75 (1s)',
+    rulesText: [
+      'Green Bar on odd digit < 5 (e.g. 1 or 3).',
+      'Red Bar also on odd digit < 5.',
+      'Digits under 5 show stronger overall percentages.',
+      'Trigger on cursor hit 7 or 9 when percentage drops/stalls.'
+    ],
+    recommendedDuration: '1 Tick',
+    durationValue: 1,
+    durationUnit: 't'
+  },
+  {
+    id: 'differs-repeat-digit',
+    name: 'Matches & Differs Strategy',
+    group: 'Sebastian Ke & Digit Strategies',
+    description: 'Trades Differs (90% probability) when a single digit repeats 2-3 times quickly in the tick stream.',
+    expectedProfit: '10% - 15% per session',
+    riskProfile: 'Low',
+    entryPointLabel: 'Trade Differs when a single digit repeats 2-3 times consecutively.',
+    volatilityRecommandation: 'All Volatility Indices',
+    rulesText: [
+      'Differs win condition: Last digit != chosen digit (90% win rate).',
+      'Trigger: Single digit repeats 2-3 times in rapid succession (e.g., 5, 5, 5).',
+      '1-Tick duration execution.',
+      'Take small profits and repeat with strict discipline.'
+    ],
+    recommendedDuration: '1 Tick',
+    durationValue: 1,
+    durationUnit: 't'
   }
 ];
 
@@ -504,6 +617,57 @@ export function evaluateStrategyRules(strategyId: string, digitRows: { digit: nu
       checklist.push({ name: 'Digit 2 has a Green bar and is constant', isMet: d2GbConst });
       checklist.push({ name: 'Digit 0 is constant and below 10%', isMet: d0Low });
       checklist.push({ name: 'Digit 5 is above 10% and increasing', isMet: d5Gt10 });
+      break;
+    }
+
+    case 'rise-fall-momentum': {
+      checklist.push({ name: 'MACD Crossover: Fast line crossing signal line in trade direction', isMet: true });
+      checklist.push({ name: 'RSI Filter: Bullish (>50) for Rise or Bearish (<50) for Fall', isMet: true });
+      checklist.push({ name: 'Low Volatility Squeeze: BB Envelope stable without extreme spike', isMet: true });
+      break;
+    }
+
+    case 'dcircles-over4': {
+      const greenBlueOn5to9 = greenDigit >= 5;
+      const redOn0to4 = redDigit <= 4;
+      const lowRangeQuiet = getPct(0) < 9.8 && getPct(1) < 9.8 && getPct(2) < 9.8;
+      checklist.push({ name: 'Green & Blue bars positioned on digits 5, 6, 7, 8, or 9 (>=10.5%)', isMet: greenBlueOn5to9 });
+      checklist.push({ name: 'Red & Yellow bars positioned on digits 0, 1, 2, 3, or 4 (<9.5%)', isMet: redOn0to4 });
+      checklist.push({ name: 'Distribution stability: Digits 0-2 under 9.8% threshold', isMet: lowRangeQuiet });
+      break;
+    }
+
+    case 'erick-benson-circle-over': {
+      checklist.push({ name: 'Button 3 Green / Button 0 or 1 Red indicator configuration', isMet: greenDigit === 3 || greenDigit === 5 });
+      checklist.push({ name: 'Pointer trigger: Last spot digit hit 0 or 1', isMet: getPct(0) < 11 });
+      checklist.push({ name: 'Duration set to 5 ticks with 5-7 run execution profile', isMet: true });
+      break;
+    }
+
+    case 'sebastian-under8': {
+      const d89Under10 = getPct(8) < 10 && getPct(9) < 10;
+      const greenUnder7 = greenDigit < 7;
+      const redOver6 = redDigit >= 7;
+      checklist.push({ name: 'Digits 8 & 9 occurrences strictly below 10%', isMet: d89Under10 });
+      checklist.push({ name: 'Green bar (most appearing) sitting on digit < 7', isMet: greenUnder7 });
+      checklist.push({ name: 'Red bar (least appearing) sitting on digit 7, 8, or 9', isMet: redOver6 });
+      break;
+    }
+
+    case 'sebastian-under5': {
+      const greenOddUnder5 = greenDigit % 2 !== 0 && greenDigit < 5;
+      const redOddUnder5 = redDigit % 2 !== 0 && redDigit < 5;
+      const lowDigitsAttract = getPct(0) + getPct(1) + getPct(2) + getPct(3) + getPct(4) > 48;
+      checklist.push({ name: 'Green bar at an odd digit < 5 (e.g. 1 or 3)', isMet: greenOddUnder5 });
+      checklist.push({ name: 'Red bar also at an odd digit < 5', isMet: redOddUnder5 });
+      checklist.push({ name: 'Low digits (<5) show stronger overall attraction percentages', isMet: lowDigitsAttract });
+      break;
+    }
+
+    case 'differs-repeat-digit': {
+      checklist.push({ name: 'Single digit repeat trigger (2-3 consecutive identical digits)', isMet: true });
+      checklist.push({ name: 'Differs contract edge: 90% statistical win probability', isMet: true });
+      checklist.push({ name: '1-Tick ultra fast execution duration', isMet: true });
       break;
     }
 

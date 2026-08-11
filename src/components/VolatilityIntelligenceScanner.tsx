@@ -178,7 +178,7 @@ export default function VolatilityIntelligenceScanner({
           addLog(`🎯 [HFT Scan Success]: Identified '${marketName}' as top index with Safety Score: ${finalScore}%!`);
           showNotification(`🚀 Best Market Found: ${marketName} (Score: ${finalScore}%) | Strategy: ${strategy}`);
           
-          if (scanAutoPilot) {
+          if (scanAutoPilot && activeSymbol !== bestSym) {
             setActiveSymbol(bestSym);
             setActivePrice(bestSym.startsWith('R_') ? 16000 + Math.random() * 1000 : 250 + Math.random() * 50);
             addLog(`🔄 [Auto-pilot Switch]: Synced active trade terminal to top recommended asset: ${marketName}.`);

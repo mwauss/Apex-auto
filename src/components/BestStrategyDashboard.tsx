@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { STRATEGIES_REGISTRY, evaluateStrategyRules } from '../strategiesConfig';
 import { TrendingUp, TrendingDown, RefreshCw, Zap, Shield, HelpCircle, Activity, ChevronRight, Check, Compass } from 'lucide-react';
 
@@ -158,28 +158,46 @@ export default function BestStrategyDashboard({
     }
   };
 
+  // Throttling refs to prevent infinite update loops
+  const lastAutopilotTimeRef = useRef<number>(0);
+
   // Autopilot automatic alignment handler
+  const bestStrategyId = bestStrategy?.id;
+  const bestStrategyName = bestStrategy?.name;
+  const targetAssetObj = (bestStrategyId || '').toLowerCase().includes('under') ? bestFallMarket : bestRiseMarket;
+  const targetSymbol = targetAssetObj?.symbol;
+  const targetName = targetAssetObj?.name;
+  const targetBias = targetAssetObj?.bias;
+  const targetScore = targetAssetObj?.score;
+
   useEffect(() => {
     if (!autopilotEnabled) return;
 
-    if (bestStrategy && activeStrategyId !== bestStrategy.id) {
-      setActiveStrategyId(bestStrategy.id);
-      if (addLog) {
-        addLog(`🤖 [Autopilot Enabled]: Switched active strategy configuration to [${bestStrategy.name}] with ${bestScore}% score match.`);
+    const now = Date.now();
+    if (now - lastAutopilotTimeRef.current < 4000) return;
+
+    let didUpdate = false;
+
+    if (bestStrategyId && activeStrategyId !== bestStrategyId) {
+      setActiveStrategyId(bestStrategyId);
+      didUpdate = true;
+      if (addLog && bestStrategyName) {
+        addLog(`🤖 [Autopilot Enabled]: Switched active strategy configuration to [${bestStrategyName}] with ${bestScore}% score match.`);
       }
     }
 
-    // Determine the optimal asset symbol from either best rise or fall market
-    const isUnderStrategy = (bestStrategy?.id || '').toLowerCase().includes('under');
-    const targetAsset = isUnderStrategy ? bestFallMarket : bestRiseMarket;
-
-    if (targetAsset && activeSymbol !== targetAsset.symbol) {
-      setActiveSymbol(targetAsset.symbol);
-      if (addLog) {
-        addLog(`🤖 [Autopilot Enabled]: Locked asset node onto optimal ${targetAsset.bias} volatility spectrum: [${targetAsset.name}] (${targetAsset.score}% score).`);
+    if (targetSymbol && activeSymbol !== targetSymbol) {
+      setActiveSymbol(targetSymbol);
+      didUpdate = true;
+      if (addLog && targetName) {
+        addLog(`🤖 [Autopilot Enabled]: Locked asset node onto optimal ${targetBias} volatility spectrum: [${targetName}] (${targetScore}% score).`);
       }
     }
-  }, [autopilotEnabled, bestStrategy, bestScore, bestRiseMarket, bestFallMarket, activeStrategyId, activeSymbol, setActiveStrategyId, setActiveSymbol, addLog]);
+
+    if (didUpdate) {
+      lastAutopilotTimeRef.current = now;
+    }
+  }, [autopilotEnabled, bestStrategyId, bestStrategyName, bestScore, targetSymbol, targetName, targetBias, targetScore, activeStrategyId, activeSymbol, setActiveStrategyId, setActiveSymbol, addLog]);
 
   // Prediction prediction and analysis tips
   const getStrategyTips = (id: string | undefined) => {
